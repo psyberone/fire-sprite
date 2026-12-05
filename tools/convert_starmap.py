@@ -2,7 +2,7 @@
 """Convert NASA's Deep Star Maps 2020 EXR into the two JPEGs the sky layer loads.
 
 Usage:
-    python3 tools/convert_starmap.py /path/to/starmap_2020_8k.exr web/
+    python3 tools/convert_starmap.py /path/to/starmap_2020_8k.exr web/public/
 
 Source file: starmap_2020_8k.exr from https://svs.gsfc.nasa.gov/4851
 (8192 x 4096, plate carree, celestial coordinates, centred on 0h right

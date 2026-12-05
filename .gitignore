@@ -5,6 +5,9 @@
 recordings/raw/
 
 .DS_Store
-node_modules/
 __pycache__/
 *.pyc
+
+# Node: installed packages and the built site
+node_modules/
+dist/
