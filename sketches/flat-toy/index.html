@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire Sprite</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{ /* one night world, single theme by choice: the canvas is the page, the UI whispers from the corners */
+  --night:#08070d; --night-2:#17111d; --ash:#9a8f83; --ash-dim:#5f5750; --gold:#ffc46a; --ember:#ff7a2e;
+  --display:"Cormorant Garamond","Iowan Old Style",Georgia,serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 90% at 50% 62%,var(--night-2) 0%,var(--night) 62%) var(--night);
+  color:var(--ash);font:400 12px/1.5 var(--mono);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bloom{pointer-events:none;mix-blend-mode:screen;filter:blur(14px) saturate(1.25) brightness(1.35)}
+</style>
+<canvas id="trail"></canvas>
+<canvas id="live" aria-label="A small fire sprite throwing sparks. Move it with W A S D."></canvas>
+<canvas id="bloom"></canvas>
+
+<style>
+.hud{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:18px 20px;pointer-events:none}
+.hud button,.hud input,.hud textarea,#panel{pointer-events:auto}
+.top,.bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.top{align-items:flex-start}
+h1{margin:0;font:italic 500 26px/1 var(--display);letter-spacing:.01em;color:var(--gold);opacity:.72}
+kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim);border-radius:3px;padding:3px 5px;margin-right:3px;display:inline-block}
+.chip{font:400 12px/1 var(--mono);color:var(--ash);background:rgba(8,7,13,.5);border:1px solid var(--ash-dim);border-radius:999px;padding:7px 12px 7px 8px;cursor:pointer}
+.chip:hover{color:var(--gold);border-color:var(--ash)}
+.chip[aria-pressed="true"]{color:var(--night);background:var(--gold);border-color:var(--gold)}
+.chip[aria-pressed="true"] kbd{color:var(--night);border-color:rgba(8,7,13,.45)}
+.chip:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+.feel-row{display:flex;gap:8px;flex-wrap:wrap}
+#feel-note{margin:10px 0 0;font:italic 400 17px/1.25 var(--display);color:var(--ash);max-width:34ch;min-height:2.5em}
+.keys{margin:0;display:flex;gap:16px;flex-wrap:wrap;color:var(--ash)}
+.keys .touch{display:none}
+@media (hover:none){.keys .kb{display:none}.keys .touch{display:inline}}
+.wake{position:fixed;left:0;right:0;top:calc(50% + 70px);margin:0;text-align:center;font:italic 400 19px/1.3 var(--display);color:var(--gold);opacity:0;transition:opacity .5s}
+.asleep .wake{opacity:.85}
+@media (hover:none){.wake{display:none}}
+</style>
+<div class="hud" id="hud">
+  <header class="top">
+    <h1>fire sprite</h1>
+    <button class="chip" id="tune-btn" type="button" aria-expanded="false" aria-controls="panel"><kbd>T</kbd>tune</button>
+  </header>
+  <p class="wake" id="wake">Click anywhere, then move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></p>
+  <footer class="bottom">
+    <div class="feel">
+      <div class="feel-row" role="group" aria-label="Movement feel">
+        <button class="chip" type="button" data-mode="0" aria-pressed="true"><kbd>1</kbd>Glide</button>
+        <button class="chip" type="button" data-mode="1" aria-pressed="false"><kbd>2</kbd>Drift</button>
+        <button class="chip" type="button" data-mode="2" aria-pressed="false"><kbd>3</kbd>Tether</button>
+        <button class="chip" type="button" data-mode="3" aria-pressed="false"><kbd>4</kbd>Settle</button>
+        <button class="chip" type="button" data-mode="4" aria-pressed="false"><kbd>5</kbd>Catch</button>
+      </div>
+      <p id="feel-note">Goes where you point and stops when you stop.</p>
+    </div>
+    <p class="keys">
+      <span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>move</span>
+      <span class="kb"><kbd>Space</kbd>expand</span>
+      <span class="kb"><kbd>Shift</kbd>shrink</span>
+      <span class="touch">Touch and hold to lead the sprite</span>
+    </p>
+  </footer>
+</div>
+
+<style>
+#panel{position:fixed;top:62px;right:20px;width:min(270px,calc(100vw - 40px));max-height:calc(100% - 150px);overflow:auto;
+  background:rgba(12,10,18,.82);border:1px solid var(--ash-dim);border-radius:10px;padding:14px 16px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#panel[hidden]{display:none}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-bottom:10px}
+.row label{color:var(--ash)}
+.row output{color:var(--gold);font-variant-numeric:tabular-nums}
+.row input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--ember)}
+.panel-actions{display:flex;gap:8px;margin-top:4px}
+#copy-out{width:100%;box-sizing:border-box;margin-top:10px;height:92px;background:var(--night);color:var(--ash);border:1px solid var(--ash-dim);border-radius:6px;font:400 11px/1.4 var(--mono);padding:6px;-webkit-user-select:text;user-select:text}
+#copy-out[hidden]{display:none}
+</style>
+<aside id="panel" hidden aria-label="Tuning">
+  <div id="rows"></div>
+  <div class="panel-actions">
+    <button class="chip" id="copy-btn" type="button">Copy settings</button>
+    <button class="chip" id="reset-btn" type="button">Reset</button>
+  </div>
+  <textarea id="copy-out" hidden readonly aria-label="Settings to copy"></textarea>
+</aside>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2, rand = Math.random;
+const gauss = () => (rand() + rand() + rand() - 1.5) * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+/* ---------- canvases ---------- */
+const trail = document.getElementById('trail'), live = document.getElementById('live'), bloom = document.getElementById('bloom');
+const tctx = trail.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.getContext('2d');
+let W = 0, H = 0, dpr = 1, unit = 1;
+
+/* ---------- state ---------- */
+const DEFAULTS = { sparks: 1, reach: 1, linger: 1, fall: 60, afterglow: 0.25, glow: 0.8, jiggle: 1, crackle: 0.35 };
+const S = Object.assign({}, DEFAULTS);
+const MODES = [
+  { name: 'Glide',  note: 'Goes where you point and stops when you stop.' },
+  { name: 'Drift',  note: 'Builds momentum and coasts, like an ember on moving air.' },
+  { name: 'Tether', note: 'You move an anchor. The sprite swings after it on a spring.' },
+  { name: 'Settle', note: 'Drift, with the full coast. As it slows it curls to rest on a spring.' },
+  { name: 'Catch',  note: 'Drift while you steer. Let go and it swings to a stop just ahead.' }
+];
+let mode = 0;
+const pos = { x: 0, y: 0 }, vel = { x: 0, y: 0 }, anchor = { x: 0, y: 0 }, avel = { x: 0, y: 0 };
+let size = 1, speedS = 0, flick = 1;
+let jx = 0, jy = 0, jvx = 0, jvy = 0;
+let rx = 0, ry = 0, prx = 0, pry = 0;
+let emitAcc = 0, popT = 2, placed = false;
+let settling = false, hadInput = false;
+const rest = { x: 0, y: 0 };
+const parts = [];
+const MAX_PARTS = 2200;
+const keys = new Set();
+const pointer = { down: false, x: 0, y: 0 };
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = document.documentElement.clientWidth; H = document.documentElement.clientHeight;
+  for (const c of [trail, live]) { c.width = Math.max(1, Math.round(W * dpr)); c.height = Math.max(1, Math.round(H * dpr)); }
+  bloom.width = Math.max(1, Math.round(W / 4)); bloom.height = Math.max(1, Math.round(H / 4));
+  unit = clamp(Math.min(W, H) / 700, 0.6, 1.6);
+  if (!placed && W > 0 && H > 0) {
+    pos.x = anchor.x = W / 2; pos.y = anchor.y = H * 0.48; placed = true;
+    rx = prx = pos.x; ry = pry = pos.y;
+  }
+  pos.x = clamp(pos.x, 24, W - 24); pos.y = clamp(pos.y, 24, H - 24);
+  anchor.x = clamp(anchor.x, 24, W - 24); anchor.y = clamp(anchor.y, 24, H - 24);
+}
+
+/* ---------- colour: spark temperature, ember red up to white-hot ---------- */
+const STOPS = [[0, [70, 16, 12]], [0.18, [190, 52, 22]], [0.42, [255, 128, 44]], [0.72, [255, 206, 110]], [1, [255, 246, 228]]];
+const LUT = Array.from({ length: 64 }, (_, i) => {
+  const t = i / 63; let k = 0;
+  while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++;
+  const [t0, c0] = STOPS[k], [t1, c1] = STOPS[k + 1], f = clamp((t - t0) / (t1 - t0), 0, 1);
+  return 'rgb(' + c0.map((v, j) => Math.round(v + (c1[j] - v) * f)).join(',') + ')';
+});
+const heatColour = t => LUT[clamp((t * 63) | 0, 0, 63)];
+
+/* ---------- sparks ---------- */
+function spawn(x, y, svx, svy, sN) {
+  if (parts.length >= MAX_PARTS) return;
+  const ang = rand() * TAU;
+  const ej = (30 + rand() * 90) * (0.6 + sN * 1.8) * S.reach * (0.5 + 0.5 * size) * unit;
+  parts.push({
+    x, y,
+    vx: Math.cos(ang) * ej + svx * 0.12,
+    vy: Math.sin(ang) * ej + svy * 0.12,
+    max: 0, life: 0,
+    r: (0.7 + rand() * 1.1) * (0.6 + 0.4 * size) * unit,
+    heat: Math.min(1, 0.72 + 0.28 * sN + rand() * 0.1),
+    streak: rand() < 0.3 + 0.35 * sN,
+    crk: rand() < S.crackle * 0.3 * (0.6 + 0.4 * size),
+    drag: 1.6 + rand() * 1.4,
+    wob: 300 + rand() * 400
+  });
+  const p = parts[parts.length - 1];
+  p.max = p.life = (0.45 + rand() * 0.9) * S.linger * (0.7 + 0.3 * size) * (1 + 0.4 * sN);
+}
+function fork(p) {
+  const n = 3 + (rand() * 3 | 0);
+  for (let i = 0; i < n && parts.length < MAX_PARTS; i++) {
+    const ang = rand() * TAU, sp = (60 + rand() * 110) * unit, life = 0.12 + rand() * 0.2;
+    parts.push({ x: p.x, y: p.y, vx: p.vx * 0.3 + Math.cos(ang) * sp, vy: p.vy * 0.3 + Math.sin(ang) * sp,
+      max: life, life, r: p.r * 0.7, heat: 1, streak: true, crk: false, drag: 4, wob: 200 });
+  }
+}
+
+/* ---------- simulation ---------- */
+function step(dt) {
+  const maxV = 560 * unit;
+  const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  let ix = 0, iy = 0;
+  if (keys.has('KeyA') || (!typing && keys.has('ArrowLeft'))) ix -= 1;
+  if (keys.has('KeyD') || (!typing && keys.has('ArrowRight'))) ix += 1;
+  if (keys.has('KeyW') || (!typing && keys.has('ArrowUp'))) iy -= 1;
+  if (keys.has('KeyS') || (!typing && keys.has('ArrowDown'))) iy += 1;
+  const il = Math.hypot(ix, iy);
+  if (il > 0) { ix /= il; iy /= il; }
+  else if (pointer.down) {
+    const ref = mode === 2 ? anchor : pos, dx = pointer.x - ref.x, dy = pointer.y - ref.y, d = Math.hypot(dx, dy);
+    if (d > 6) { const m = Math.min(1, d / 90); ix = dx / d * m; iy = dy / d * m; }
+  }
+
+  if (mode === 0) {            // Glide: velocity chases the input directly
+    const k = 1 - Math.exp(-9 * dt);
+    vel.x += (ix * maxV - vel.x) * k; vel.y += (iy * maxV - vel.y) * k;
+  } else if (mode === 1) {     // Drift: thrust against light drag
+    vel.x += ix * maxV * 1.3 * dt; vel.y += iy * maxV * 1.3 * dt;
+    const d = Math.exp(-1.1 * dt); vel.x *= d; vel.y *= d;
+  } else if (mode === 2) {     // Tether: an underdamped spring to a steered anchor
+    const k = 1 - Math.exp(-9 * dt);
+    avel.x += (ix * maxV - avel.x) * k; avel.y += (iy * maxV - avel.y) * k;
+    anchor.x = clamp(anchor.x + avel.x * dt, 24, W - 24); anchor.y = clamp(anchor.y + avel.y * dt, 24, H - 24);
+    vel.x += (38 * (anchor.x - pos.x) - 3.2 * vel.x) * dt;
+    vel.y += (38 * (anchor.y - pos.y) - 3.2 * vel.y) * dt;
+  } else {                     // Settle (3) and Catch (4): drift that ends on Tether's spring
+    const steering = ix !== 0 || iy !== 0, sp = Math.hypot(vel.x, vel.y);
+    if (steering) { settling = false; hadInput = true; }
+    else if (!settling && hadInput && sp > 0.04 * maxV && (mode === 4 || sp < 0.3 * maxV)) {
+      const lead = mode === 4 ? 0.22 : 0.25;   // Catch grabs at once; Settle waits for the coast to fade
+      settling = true; hadInput = false;
+      rest.x = clamp(pos.x + vel.x * lead, 24, W - 24); rest.y = clamp(pos.y + vel.y * lead, 24, H - 24);
+    }
+    if (settling) {
+      vel.x += (38 * (rest.x - pos.x) - 3.2 * vel.x) * dt; vel.y += (38 * (rest.y - pos.y) - 3.2 * vel.y) * dt;
+    } else {
+      vel.x += ix * maxV * 1.3 * dt; vel.y += iy * maxV * 1.3 * dt;
+      const d = Math.exp(-1.1 * dt); vel.x *= d; vel.y *= d;
+    }
+  }
+  pos.x += vel.x * dt; pos.y += vel.y * dt;
+  if (pos.x < 24) { pos.x = 24; vel.x = Math.abs(vel.x) * 0.4; } else if (pos.x > W - 24) { pos.x = W - 24; vel.x = -Math.abs(vel.x) * 0.4; }
+  if (pos.y < 24) { pos.y = 24; vel.y = Math.abs(vel.y) * 0.4; } else if (pos.y > H - 24) { pos.y = H - 24; vel.y = -Math.abs(vel.y) * 0.4; }
+
+  const sN = clamp(Math.hypot(vel.x, vel.y) / maxV, 0, 1.4);
+  speedS += (sN - speedS) * (1 - Math.exp(-12 * dt));
+
+  // Shrink and expand
+  const target = keys.has('Space') ? 1.9 : (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC')) ? 0.45 : 1;
+  size += (target - size) * (1 - Math.exp(-7 * dt));
+
+  // Idle jiggle: a damped spring kicked by noise, calmer while travelling
+  const sig = 90 * S.jiggle * unit * (1 - 0.75 * Math.min(1, speedS)) * Math.sqrt(dt);
+  jvx += (-90 * jx - 9 * jvx) * dt + gauss() * sig; jvy += (-90 * jy - 9 * jvy) * dt + gauss() * sig;
+  jx += jvx * dt; jy += jvy * dt;
+  flick += (0.8 + rand() * 0.4 - flick) * (1 - Math.exp(-20 * dt));
+
+  prx = rx; pry = ry; rx = pos.x + jx; ry = pos.y + jy;
+
+  // Emission follows speed and size; spread along the path so fast moves do not clump
+  const rate = (16 + 190 * Math.pow(Math.min(speedS, 1.3), 1.2)) * S.sparks * (0.35 + 0.65 * Math.pow(size, 1.5));
+  emitAcc += rate * dt;
+  while (emitAcc >= 1) { emitAcc -= 1; const f = rand(); spawn(prx + (rx - prx) * f, pry + (ry - pry) * f, vel.x, vel.y, speedS); }
+  popT -= dt * Math.max(0.2, S.sparks);
+  if (popT <= 0) {            // the occasional soft pop while resting
+    popT = 1.6 + rand() * 3;
+    if (speedS < 0.15) { const n = 5 + (rand() * 5 | 0); for (let i = 0; i < n; i++) spawn(rx, ry, 0, 0, 0.35); }
+  }
+
+  const g = S.fall * unit;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    const d = Math.exp(-p.drag * dt);
+    p.vx = p.vx * d + (rand() - 0.5) * p.wob * dt;
+    p.vy = p.vy * d + (rand() - 0.5) * p.wob * dt + g * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.crk && p.life < p.max * 0.4) { p.crk = false; fork(p); }
+  }
+}
+
+/* ---------- drawing ---------- */
+function draw(dt) {
+  const a = 1 - Math.exp(-dt / Math.max(0.02, S.afterglow));
+  tctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tctx.globalCompositeOperation = 'destination-out'; tctx.globalAlpha = 1;
+  tctx.fillStyle = 'rgba(0,0,0,' + a.toFixed(4) + ')'; tctx.fillRect(0, 0, W, H);
+  tctx.globalCompositeOperation = 'lighter'; tctx.lineCap = 'round';
+
+  lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lctx.globalCompositeOperation = 'source-over'; lctx.globalAlpha = 1; lctx.clearRect(0, 0, W, H);
+  lctx.globalCompositeOperation = 'lighter'; lctx.lineCap = 'round';
+
+  // the line the sprite itself leaves behind
+  const cr = 2.4 * size * unit, move = Math.hypot(rx - prx, ry - pry);
+  tctx.globalAlpha = Math.min(0.7, 0.7 * move / (2 * cr) + a * 0.6);
+  tctx.strokeStyle = heatColour(0.8); tctx.lineWidth = 2 * cr;
+  tctx.beginPath(); tctx.moveTo(prx, pry); tctx.lineTo(rx, ry); tctx.stroke();
+
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i], f = p.life / p.max;
+    const c = heatColour(p.heat * (0.25 + 0.75 * f));
+    const al = Math.min(1, f * 1.5) * (0.6 + 0.25 * rand());
+    if (p.streak) {
+      const ex = p.x - p.vx * 0.028, ey = p.y - p.vy * 0.028, lw = p.r * 1.1;
+      lctx.globalAlpha = al; lctx.strokeStyle = c; lctx.lineWidth = lw;
+      lctx.beginPath(); lctx.moveTo(p.x, p.y); lctx.lineTo(ex, ey); lctx.stroke();
+      tctx.globalAlpha = al * 0.28; tctx.strokeStyle = c; tctx.lineWidth = lw;
+      tctx.beginPath(); tctx.moveTo(p.x, p.y); tctx.lineTo(ex, ey); tctx.stroke();
+    } else {
+      lctx.globalAlpha = al; lctx.fillStyle = c;
+      lctx.beginPath(); lctx.arc(p.x, p.y, p.r, 0, TAU); lctx.fill();
+      tctx.globalAlpha = al * 0.28; tctx.fillStyle = c;
+      tctx.beginPath(); tctx.arc(p.x, p.y, p.r, 0, TAU); tctx.fill();
+    }
+  }
+
+  if (mode === 2) {            // show where the tether is anchored
+    lctx.globalAlpha = 0.22; lctx.strokeStyle = heatColour(0.7); lctx.lineWidth = 1;
+    lctx.beginPath(); lctx.arc(anchor.x, anchor.y, 5 * unit, 0, TAU); lctx.stroke();
+  }
+
+  // the sprite: a soft halo with a white-hot point
+  const R = (16 + 10 * Math.min(1, speedS)) * size * unit * (0.85 + 0.3 * flick);
+  const grd = lctx.createRadialGradient(rx, ry, 0, rx, ry, R);
+  grd.addColorStop(0, 'rgba(255,250,235,1)'); grd.addColorStop(0.12, 'rgba(255,214,130,0.9)');
+  grd.addColorStop(0.4, 'rgba(255,130,50,0.28)'); grd.addColorStop(1, 'rgba(255,90,30,0)');
+  lctx.globalAlpha = 1; lctx.fillStyle = grd;
+  lctx.beginPath(); lctx.arc(rx, ry, R, 0, TAU); lctx.fill();
+  lctx.fillStyle = '#fffaf0';
+  lctx.beginPath(); lctx.arc(rx, ry, 2.2 * size * unit, 0, TAU); lctx.fill();
+
+  // the gentle part: a quarter-size copy, blurred by CSS and screened over the top
+  bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(0, 0, bloom.width, bloom.height);
+  bctx.drawImage(trail, 0, 0, bloom.width, bloom.height);
+  bctx.globalCompositeOperation = 'lighter';
+  bctx.drawImage(live, 0, 0, bloom.width, bloom.height);
+}
+
+let last = 0;
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0.001, 0.033); last = now;
+  if (W > 0 && H > 0) { step(dt); draw(dt); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+const feelNote = document.getElementById('feel-note');
+const modeBtns = [...document.querySelectorAll('[data-mode]')];
+function setMode(m) {
+  mode = m; anchor.x = pos.x; anchor.y = pos.y; avel.x = avel.y = 0; settling = false; hadInput = false;
+  modeBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === m)));
+  feelNote.textContent = MODES[m].note;
+}
+modeBtns.forEach((b, i) => b.addEventListener('click', () => { setMode(i); b.blur(); }));
+
+const panel = document.getElementById('panel'), tuneBtn = document.getElementById('tune-btn');
+function togglePanel(force) {
+  const open = force === undefined ? panel.hidden : force;
+  panel.hidden = !open; tuneBtn.setAttribute('aria-expanded', String(open));
+}
+tuneBtn.addEventListener('click', () => { togglePanel(); tuneBtn.blur(); });
+
+const DEFS = [
+  ['sparks', 'Sparks', 0.2, 3, 0.05], ['reach', 'Reach', 0.3, 2.5, 0.05], ['linger', 'Linger', 0.4, 3, 0.05],
+  ['fall', 'Fall', -80, 220, 5], ['afterglow', 'Afterglow', 0.02, 1.5, 0.01], ['glow', 'Glow', 0, 1, 0.02],
+  ['jiggle', 'Jiggle', 0, 3, 0.05], ['crackle', 'Crackle', 0, 1, 0.02]
+];
+const rows = document.getElementById('rows'), inputs = {};
+for (const [key, label, min, max, stepv] of DEFS) {
+  const row = document.createElement('div'); row.className = 'row';
+  const lab = document.createElement('label'); lab.htmlFor = 's-' + key; lab.textContent = label;
+  const out = document.createElement('output'); out.htmlFor = 's-' + key;
+  const inp = document.createElement('input');
+  Object.assign(inp, { type: 'range', id: 's-' + key, min, max, step: stepv });
+  inp.addEventListener('input', () => { S[key] = parseFloat(inp.value); out.textContent = inp.value; applyGlow(); });
+  inp.addEventListener('change', () => inp.blur());
+  row.append(lab, out, inp); rows.append(row); inputs[key] = { inp, out };
+}
+function applyGlow() { bloom.style.opacity = String(S.glow); }
+function syncInputs() { for (const k in inputs) { inputs[k].inp.value = S[k]; inputs[k].out.textContent = String(S[k]); } applyGlow(); }
+
+const copyBtn = document.getElementById('copy-btn'), copyOut = document.getElementById('copy-out');
+copyBtn.addEventListener('click', () => {
+  const text = JSON.stringify(Object.assign({ feel: MODES[mode].name }, S), null, 1);
+  const fallback = () => { copyOut.hidden = false; copyOut.value = text; copyOut.focus(); copyOut.select(); };
+  try { navigator.clipboard.writeText(text).then(() => { copyBtn.textContent = 'Copied'; setTimeout(() => copyBtn.textContent = 'Copy settings', 1400); }, fallback); }
+  catch (e) { fallback(); }
+  copyBtn.blur();
+});
+document.getElementById('reset-btn').addEventListener('click', e => { Object.assign(S, DEFAULTS); syncInputs(); e.currentTarget.blur(); });
+
+addEventListener('keydown', e => {
+  const inField = /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
+  if (e.code === 'Space' || (!inField && e.code.startsWith('Arrow'))) e.preventDefault();
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  keys.add(e.code);
+  const dm = /^Digit([1-5])$/.exec(e.code);
+  if (dm) setMode(+dm[1] - 1);
+  else if (e.code === 'KeyT') togglePanel(); else if (e.code === 'Escape') togglePanel(false);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+
+const setAwake = on => document.body.classList.toggle('asleep', !on);
+addEventListener('blur', () => { keys.clear(); pointer.down = false; setAwake(false); });
+addEventListener('focus', () => setAwake(true));
+live.addEventListener('pointerdown', e => { window.focus(); setAwake(true); pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; try { live.setPointerCapture(e.pointerId); } catch (err) {} });
+live.addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; });
+for (const t of ['pointerup', 'pointercancel']) live.addEventListener(t, () => { pointer.down = false; });
+addEventListener('resize', resize);
+
+/* ---------- boot (keeps feel and tuning across a republish) ---------- */
+function start(data) {
+  if (data && data.S) for (const k in DEFAULTS) if (typeof data.S[k] === 'number') S[k] = data.S[k];
+  resize(); syncInputs(); setMode(data && Number.isInteger(data.mode) ? clamp(data.mode, 0, MODES.length - 1) : 0);
+  setAwake(document.hasFocus());
+  last = performance.now(); requestAnimationFrame(frame);
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ mode, S }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

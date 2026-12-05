@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire Sprite Plain</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,400;1,500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{ /* one dusk world, single theme by choice: the plain fills the screen, the UI whispers from the corners */
+  --night:#08070d; --ash:#a79c93; --ash-dim:#6a6160; --gold:#ffc46a; --ember:#ff7a2e;
+  --display:"Cormorant Garamond","Iowan Old Style",Georgia,serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0}
+body{background:linear-gradient(#04050d,#1b151c 55%,#0c0809);color:var(--ash);font:400 12px/1.5 var(--mono);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#bloom{pointer-events:none;mix-blend-mode:screen;filter:blur(14px) saturate(1.2) brightness(1.3)}
+</style>
+<canvas id="stars"></canvas>
+<canvas id="sky"></canvas>
+<canvas id="live" aria-label="A small fire sprite hovering over an endless desert plain under the night sky above Moab, Utah, seen from behind and above."></canvas>
+<canvas id="bloom"></canvas>
+
+<style>
+.hud{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:18px 20px;pointer-events:none}
+.hud button,.hud input,.hud textarea,#panel{pointer-events:auto}
+.top,.bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.top{align-items:flex-start}
+h1{margin:0;font:italic 500 26px/1 var(--display);letter-spacing:.01em;color:var(--gold);opacity:.75}
+.tools{display:flex;gap:8px}
+.chord{position:fixed;left:0;right:0;top:22px;margin:0 auto;width:fit-content;max-width:min(46ch,calc(100vw - 420px));text-align:center;font:italic 400 17px/1.25 var(--display);color:var(--gold);text-shadow:0 0 6px #000,0 0 2px #000}
+@media (max-width:760px){.chord{top:auto;bottom:150px;max-width:calc(100vw - 40px)}}
+.row.head{display:block;margin:14px 0 10px;color:var(--gold);font:italic 400 16px/1.2 var(--display)}
+.where{margin:8px 0 0;font:italic 400 16px/1.2 var(--display);color:var(--ash);text-shadow:0 0 6px #000,0 0 2px #000}
+.credit{margin:4px 0 0;font:400 10px/1.4 var(--mono);color:var(--ash);max-width:46ch;text-shadow:0 0 6px #000,0 0 2px #000}
+kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim);border-radius:3px;padding:3px 5px;margin-right:3px;display:inline-block}
+.chip{font:400 12px/1 var(--mono);color:var(--ash);background:rgba(8,7,13,.5);border:1px solid var(--ash-dim);border-radius:999px;padding:7px 12px 7px 8px;cursor:pointer}
+.chip:hover{color:var(--gold);border-color:var(--ash)}
+.chip[aria-pressed="true"]{color:var(--night);background:var(--gold);border-color:var(--gold)}
+.chip[aria-pressed="true"] kbd{color:var(--night);border-color:rgba(8,7,13,.45)}
+.chip:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--ember);outline-offset:2px}
+.feel-row{display:flex;gap:8px;flex-wrap:wrap}
+#feel-note{margin:10px 0 0;font:italic 400 17px/1.25 var(--display);color:var(--ash);max-width:36ch;min-height:2.5em}
+.keys{margin:0;display:flex;gap:16px;flex-wrap:wrap;color:var(--ash)}
+.keys [hidden]{display:none}
+.keys .touch{display:none}
+@media (hover:none){.keys .kb{display:none}.keys .touch{display:inline}}
+.wake{position:fixed;left:0;right:0;top:calc(70% + 64px);margin:0;text-align:center;font:italic 400 19px/1.3 var(--display);color:var(--gold);opacity:0;transition:opacity .5s}
+.asleep .wake{opacity:.9}
+@media (hover:none){.wake{display:none}}
+</style>
+<div class="hud" id="hud">
+  <header class="top">
+    <div class="mast">
+      <h1>fire sprite</h1>
+      <p class="where">Moab, Utah. A night at the end of July, about eleven.</p>
+      <p class="credit">Sky: NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC.</p>
+    </div>
+    <div class="tools">
+      <button class="chip" id="sound-btn" type="button" aria-pressed="false"><kbd>M</kbd>sound</button>
+      <button class="chip" id="tune-btn" type="button" aria-expanded="false" aria-controls="panel"><kbd>T</kbd>tune</button>
+    </div>
+  </header>
+  <p class="chord" id="chord" aria-live="polite">Sound is off. Click anywhere to start the placeholder tones.</p>
+  <p class="wake" id="wake">Click anywhere, then press <kbd>W</kbd></p>
+  <footer class="bottom">
+    <div class="feel">
+      <div class="feel-row" role="group" aria-label="Camera and controls">
+        <button class="chip" type="button" data-mode="0" aria-pressed="true"><kbd>1</kbd>Steer</button>
+        <button class="chip" type="button" data-mode="1" aria-pressed="false"><kbd>2</kbd>Sidestep</button>
+        <button class="chip" type="button" data-mode="2" aria-pressed="false"><kbd>3</kbd>Lead</button>
+      </div>
+      <p id="feel-note">W to go, A and D to turn. The camera rides behind you, like a racing game.</p>
+    </div>
+    <p class="keys">
+      <span class="kb" id="keys-steer"><kbd>W</kbd>go <kbd>A</kbd><kbd>D</kbd>turn <kbd>S</kbd>ease back</span>
+      <span class="kb" id="keys-move" hidden><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>move</span>
+      <span class="kb"><kbd>Space</kbd>rise and expand</span>
+      <span class="kb"><kbd>Shift</kbd>dip and shrink</span>
+      <span class="touch">Touch and hold to travel. Left and right of centre steers.</span>
+    </p>
+  </footer>
+</div>
+
+<style>
+#panel{position:fixed;top:62px;right:20px;width:min(270px,calc(100vw - 40px));max-height:calc(100% - 150px);overflow:auto;
+  background:rgba(12,10,18,.82);border:1px solid var(--ash-dim);border-radius:10px;padding:14px 16px;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#panel[hidden]{display:none}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-bottom:10px}
+.row output{color:var(--gold);font-variant-numeric:tabular-nums}
+.row input{grid-column:1/-1;width:100%;margin:0;accent-color:var(--ember)}
+.panel-actions{display:flex;gap:8px;margin-top:4px}
+#copy-out{width:100%;box-sizing:border-box;margin-top:10px;height:92px;background:var(--night);color:var(--ash);border:1px solid var(--ash-dim);border-radius:6px;font:400 11px/1.4 var(--mono);padding:6px;-webkit-user-select:text;user-select:text}
+#copy-out[hidden]{display:none}
+</style>
+<aside id="panel" hidden aria-label="Tuning">
+  <div id="rows"></div>
+  <div class="panel-actions">
+    <button class="chip" id="copy-btn" type="button">Copy settings</button>
+    <button class="chip" id="reset-btn" type="button">Reset</button>
+  </div>
+  <textarea id="copy-out" hidden readonly aria-label="Settings to copy"></textarea>
+</aside>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2, rand = Math.random;
+const gauss = () => (rand() + rand() + rand() - 1.5) * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const angdiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+// Everything in the world is placed by this hash: the plain is endless and the same each time you return to a spot.
+function hash(i, j, k) {
+  let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/* ---------- canvases ---------- */
+const sky = document.getElementById('sky'), live = document.getElementById('live'), bloom = document.getElementById('bloom');
+const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.getContext('2d');
+let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
+
+/* ---------- state (world units are roughly metres; y is up) ---------- */
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, bed: 0.6, pad: 0.6 };
+const S = Object.assign({}, DEFAULTS);
+const MODES = [
+  { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
+  { name: 'Sidestep', note: 'The camera holds its direction. W A S D slide you across the plain.' },
+  { name: 'Lead',     note: 'Move any way you like. The camera drifts round to get behind you.' }
+];
+let mode = 0, time = 0;
+const maxV = 9;
+const pos = { x: 0, y: 1.25, z: 0 }, vel = { x: 0, z: 0 }, rest = { x: 0, z: 0 }, focus = { x: 0, z: 0 };
+let heading = 0, settling = false, hadInput = false;
+let size = 1, speedS = 0, flick = 1;
+let jx = 0, jy = 0, jz = 0, jvx = 0, jvy = 0, jvz = 0;
+let rx = 0, ry = 1.25, rz = 0, prx = 0, pry = 1.25, prz = 0;
+let emitAcc = 0, popT = 2;
+let breathPh = 0, breath = 0, glowB = 1, breathTick = false, breathReset = false;
+const parts = [], MAX_PARTS = 2200, hist = [], wake = new Map();
+const keys = new Set(), pointer = { down: false, x: 0, y: 0 };
+
+/* ---------- camera: behind and above, pitched slightly down, never rolls ---------- */
+const PITCH = -0.07, cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
+const cam = { x: 0, y: 2.7, z: -7, yaw: 0 };
+let sinY = 0, cosY = 1;
+const out = { x: 0, y: 0, s: 0, z: 0 };
+function setCam() { sinY = Math.sin(cam.yaw); cosY = Math.cos(cam.yaw); }
+function proj(x, y, z) {
+  const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+  const xr = dx * cosY - dz * sinY, zr = dx * sinY + dz * cosY;
+  const zc = zr * cosP - dy * sinP;
+  if (zc < 0.4) return false;
+  const s = F / zc;
+  out.x = cx + xr * s; out.y = cy - (zr * sinP + dy * cosP) * s; out.s = s; out.z = zc;
+  return true;
+}
+
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = document.documentElement.clientWidth; H = document.documentElement.clientHeight;
+  for (const c of [sky, live]) { c.width = Math.max(1, Math.round(W * dpr)); c.height = Math.max(1, Math.round(H * dpr)); }
+  bloom.width = Math.max(1, Math.round(W / 4)); bloom.height = Math.max(1, Math.round(H / 4));
+  F = H * 0.72; cx = W / 2; cy = H / 2; horizon = cy - F * Math.tan(PITCH);
+  starsCv.width = sky.width; starsCv.height = sky.height;
+  // the plain at night: a little haze where it meets the sky, then dark clay
+  const g = sctx.createLinearGradient(0, horizon, 0, Math.max(horizon + 1, H));
+  g.addColorStop(0, '#2b2029'); g.addColorStop(0.06, '#1c1419'); g.addColorStop(0.3, '#140e11'); g.addColorStop(1, '#0c0809');
+  skyGrad = g;
+}
+
+/* ---------- colour: spark temperature, ember red up to white-hot ---------- */
+const STOPS = [[0, [70, 16, 12]], [0.18, [190, 52, 22]], [0.42, [255, 128, 44]], [0.72, [255, 206, 110]], [1, [255, 246, 228]]];
+const LUT = Array.from({ length: 64 }, (_, i) => {
+  const t = i / 63; let k = 0;
+  while (k < STOPS.length - 2 && t > STOPS[k + 1][0]) k++;
+  const [t0, c0] = STOPS[k], [t1, c1] = STOPS[k + 1], f = clamp((t - t0) / (t1 - t0), 0, 1);
+  return 'rgb(' + c0.map((v, j) => Math.round(v + (c1[j] - v) * f)).join(',') + ')';
+});
+const heatColour = t => LUT[clamp((t * 63) | 0, 0, 63)];
+
+/* ---------- wisps: three pale glows, drawn once and reused ---------- */
+const WISP_RGB = ['188,236,228', '206,192,255', '255,232,204'];
+const wispGlow = WISP_RGB.map(rgb => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(' + rgb + ',1)'); g.addColorStop(0.14, 'rgba(' + rgb + ',0.55)');
+  g.addColorStop(0.5, 'rgba(' + rgb + ',0.12)'); g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return c;
+});
+
+/* ---------- the sky over Moab: NASA's Deep Star Maps 2020, wrapped around the camera ----------
+   World axes: +x is west, +y is up, +z is south, so the opening view faces south toward the galactic centre.
+   The map is plate carree in right ascension and declination, centred on 0h, with RA increasing to the left. */
+const starsCv = document.getElementById('stars');
+const LAT = 38.5733 * Math.PI / 180, SIN_LAT = Math.sin(LAT), COS_LAT = Math.cos(LAT);
+const LST0 = 18.27 / 24 * TAU;          // local sidereal time for about 11 pm MDT on 30 July
+const SIDEREAL = TAU / 86164.09;        // the sky turns at its real rate while you play
+let gl = null, skyProg = null, skyTex = null, skyReady = false, skyMix = 0;
+const skyU = {};
+function loadSky(src, tag, then) {
+  const upload = im => {
+    try {
+      gl.bindTexture(gl.TEXTURE_2D, skyTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      skyReady = true; document.body.dataset.sky = tag; if (then) then();
+    } catch (e) { if (!skyReady) document.body.dataset.sky = 'blocked'; }
+  };
+  const viaTag = () => { const im = new Image(); im.onload = () => upload(im); im.onerror = () => { if (!skyReady) document.body.dataset.sky = 'missing'; }; im.src = src; };
+  // fetched bytes decode to a bitmap the GPU will always accept; fall back to a plain image element
+  try { fetch(src).then(r => { if (!r.ok) throw new Error('http'); return r.blob(); }).then(b => createImageBitmap(b)).then(upload).catch(viaTag); }
+  catch (e) { viaTag(); }
+}
+function initSky() {
+  try {
+    gl = starsCv.getContext('webgl', { antialias: false, alpha: false });
+    if (!gl) throw new Error('no webgl');
+    const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, [
+      '#ifdef GL_FRAGMENT_PRECISION_HIGH', 'precision highp float;', '#else', 'precision mediump float;', '#endif',
+      'uniform vec2 uRes; uniform float uF; uniform vec3 uR; uniform vec3 uU; uniform vec3 uFw;',
+      'uniform vec2 uLat; uniform float uLst; uniform float uBright; uniform float uMix; uniform sampler2D uTex;',
+      'const float PI = 3.141592653589793;',
+      'void main(){',
+      '  vec2 p = gl_FragCoord.xy - 0.5 * uRes;',
+      '  vec3 d = normalize(uFw * uF + uR * p.x + uU * p.y);',
+      '  float alt = d.y, a = clamp(alt, 0.0, 1.0);',
+      '  float n = -d.z;',                                   // north component; east is -d.x
+      '  float sd = clamp(n * uLat.y + d.y * uLat.x, -1.0, 1.0);',
+      '  float ha = atan(d.x, -n * uLat.x + d.y * uLat.y);',  // hour angle, positive toward the west
+      '  vec2 uv = vec2(fract(0.5 - (uLst - ha) / (2.0 * PI)), 0.5 - asin(sd) / PI);',
+      '  vec3 t = texture2D(uTex, uv).rgb;',
+      '  vec3 stars = max(t - 0.035, 0.0) * 2.1 * uBright;',
+      '  vec3 base = mix(vec3(0.169, 0.125, 0.161), vec3(0.016, 0.020, 0.050), pow(a, 0.38)) + vec3(0.09, 0.045, 0.035) * exp(-a * 22.0);',
+      '  gl_FragColor = vec4(base + stars * smoothstep(0.0, 0.2, alt) * uMix, 1.0);',
+      '}'].join('\n')));
+    gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    for (const n of ['uRes', 'uF', 'uR', 'uU', 'uFw', 'uLat', 'uLst', 'uBright', 'uMix', 'uTex']) skyU[n] = gl.getUniformLocation(pr, n);
+    skyTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, skyTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0]));
+    gl.uniform1i(skyU.uTex, 0);
+    skyProg = pr; document.body.dataset.sky = 'loading';
+    // the 4k map first so stars appear quickly, then the 8k map where the machine can hold it
+    loadSky('sky-4k.jpg', '4k', () => { if (gl.getParameter(gl.MAX_TEXTURE_SIZE) >= 8192 && matchMedia('(hover:hover)').matches) loadSky('sky-8k.jpg', '8k'); });
+  } catch (e) { skyProg = null; starsCv.style.display = 'none'; document.body.dataset.sky = 'off'; }
+}
+function drawStars(dt) {
+  if (!skyProg) return;
+  if (skyReady) skyMix = Math.min(1, skyMix + dt / 2.5);
+  gl.viewport(0, 0, starsCv.width, starsCv.height);
+  gl.uniform2f(skyU.uRes, starsCv.width, starsCv.height); gl.uniform1f(skyU.uF, F * dpr);
+  gl.uniform3f(skyU.uR, cosY, 0, -sinY); gl.uniform3f(skyU.uU, sinY * sinP, cosP, cosY * sinP); gl.uniform3f(skyU.uFw, sinY * cosP, -sinP, cosY * cosP);
+  gl.uniform2f(skyU.uLat, SIN_LAT, COS_LAT); gl.uniform1f(skyU.uLst, LST0 + time * SIDEREAL);
+  gl.uniform1f(skyU.uBright, S.sky); gl.uniform1f(skyU.uMix, skyMix);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* ---------- sparks ---------- */
+function spawn(x, y, z, svx, svz, sN) {
+  if (parts.length >= MAX_PARTS) return;
+  const u = rand() * 2 - 1, a = rand() * TAU, r = Math.sqrt(1 - u * u);
+  const ej = (0.35 + rand() * 1.0) * (0.6 + sN * 1.8) * S.reach * (0.5 + 0.5 * size);
+  const life = (0.45 + rand() * 0.9) * S.linger * (0.7 + 0.3 * size) * (1 + 0.4 * sN);
+  parts.push({ x, y, z, vx: Math.cos(a) * r * ej + svx * 0.12, vy: u * ej, vz: Math.sin(a) * r * ej + svz * 0.12,
+    max: life, life, r: (0.008 + rand() * 0.012) * (0.6 + 0.4 * size), heat: Math.min(1, 0.72 + 0.28 * sN + rand() * 0.1),
+    streak: rand() < 0.3 + 0.35 * sN, crk: rand() < 0.1 * (0.6 + 0.4 * size), drag: 1.6 + rand() * 1.4, wob: 3.5 + rand() * 4.5, ground: false });
+}
+function fork(p) {
+  const n = 3 + (rand() * 3 | 0);
+  for (let i = 0; i < n && parts.length < MAX_PARTS; i++) {
+    const u = rand() * 2 - 1, a = rand() * TAU, r = Math.sqrt(1 - u * u), sp = 0.7 + rand() * 1.2, life = 0.12 + rand() * 0.2;
+    parts.push({ x: p.x, y: p.y, z: p.z, vx: p.vx * 0.3 + Math.cos(a) * r * sp, vy: p.vy * 0.3 + u * sp, vz: p.vz * 0.3 + Math.sin(a) * r * sp,
+      max: life, life, r: p.r * 0.7, heat: 1, streak: true, crk: false, drag: 4, wob: 2, ground: false });
+  }
+}
+
+/* ---------- sound sketch: placeholder plucked tones, not the final guitar ----------
+   Six heading zones round the compass, one harmony each, neighbours sharing two notes: the chain of thirds
+   inside FACGCE. A chord is strummed when movement starts and held by a soft pad until it stops.
+   Angles run from south toward west, matching the world axes. */
+const ZONE_OFFSET = -37.5 * Math.PI / 180;   // borders sit 7.5 degrees clear of the keyboard's eight directions
+const ZONES = [
+  { dir: 'south',      chords: [['F major 7', [41, 48, 57, 60, 64]], ['F add 9', [41, 48, 55, 57, 60]], ['F', [41, 45, 48, 53, 57]]] },
+  { dir: 'south-west', chords: [['A minor 7, open strings', [45, 48, 55, 60, 64]], ['A minor', [45, 52, 57, 60, 64]], ['A minor 7', [45, 52, 55, 60, 64]]] },
+  { dir: 'north-west', chords: [['C, open strings', [48, 55, 60, 64]], ['C major 7', [48, 55, 59, 64]], ['C add 9', [48, 52, 55, 62, 64]]] },
+  { dir: 'north',      chords: [['E minor', [52, 55, 59, 64]], ['E minor, wide', [52, 59, 64, 67]], ['E minor 7', [52, 55, 62, 64]]] },
+  { dir: 'north-east', chords: [['G', [43, 50, 55, 59, 62]], ['G 6', [43, 50, 55, 59, 64]], ['G add 9', [43, 50, 57, 59, 62]]] },
+  { dir: 'south-east', chords: [['D minor', [50, 57, 62, 65]], ['D minor 7', [50, 57, 60, 65]], ['D minor over A', [45, 50, 57, 62, 65]]] }
+];
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const OPEN = [41, 45, 48, 55, 60, 64];       // F A C G C E
+const ZW = TAU / 6;
+const zoneOf = a => Math.floor(((((a - ZONE_OFFSET) % TAU) + TAU) % TAU) / ZW) % 6;
+let ac = null, master = null, gtrBus = null, padBus = null, bedGain = null, moveGain = null, muted = false, soundFail = false;
+let porchA = null, porchB = null, dryG = null, roomWet = null, verb = null, roomLen = 0, dly = null, dlySend = null, fzPre = null, fzWet = null, fzDry = null;
+const noteBuf = {}, voicingIdx = [0, 0, 0, 0, 0, 0];
+let curAng = 0, sMoving = false, curZone = -1, curName = '', chordAt = -1e9, candZone = -1, candT = 0, nextBed = 0, padVoices = [], moveVoices = [];
+const chordEl = document.getElementById('chord'), soundBtn = document.getElementById('sound-btn');
+
+function pluckBuffer(midi) {                 // a plucked string by Karplus-Strong, rendered once per pitch
+  const sr = ac.sampleRate, f = 440 * Math.pow(2, (midi - 69) / 12), len = Math.floor(sr * 6.5), o = new Float32Array(len);
+  const period = sr / f, D = period - 0.5, di = Math.floor(D), fr = D - di, P = Math.ceil(period) + 2;
+  const damp = Math.exp(-6.908 / (f * (14 - (midi - 41) * 0.16)));
+  let lp = 0, lp2 = 0, mean = 0;       // a soft pick: twice-smoothed noise, so the body of the note outlasts the attack
+  for (let n = 0; n < P; n++) { lp += (rand() * 2 - 1 - lp) * 0.22; lp2 += (lp - lp2) * 0.3; o[n] = lp2; mean += lp2; }
+  mean /= P; for (let n = 0; n < P; n++) o[n] -= mean;
+  for (let n = P; n < len; n++) {
+    const a = o[n - di] * (1 - fr) + o[n - di - 1] * fr, b = o[n - di - 1] * (1 - fr) + o[n - di - 2] * fr;
+    o[n] = damp * 0.5 * (a + b);
+  }
+  const pk = Math.round(period * 0.18), y = new Float32Array(len); let peak = 1e-6;
+  for (let n = 0; n < len; n++) { y[n] = o[n] - (n >= pk ? 0.55 * o[n - pk] : 0); const v = Math.abs(y[n]); if (v > peak) peak = v; }
+  const fade = Math.floor(sr * 0.6);
+  for (let n = 0; n < len; n++) y[n] *= 0.9 / peak * (n > len - fade ? (len - n) / fade : 1);
+  const buf = ac.createBuffer(1, len, sr); buf.copyToChannel(y, 0); return buf;
+}
+function initAudio() {
+  if (ac || soundFail) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) throw new Error('no audio');
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = S.vol;
+    const limit = ac.createDynamicsCompressor(); limit.threshold.value = -10; limit.ratio.value = 12; limit.attack.value = 0.003; limit.release.value = 0.25;
+    // the porch: everything is heard through a doorway, so the top end goes and the room outweighs the direct sound
+    porchA = ac.createBiquadFilter(); porchA.type = 'lowpass'; porchA.Q.value = 0.5;
+    porchB = ac.createBiquadFilter(); porchB.type = 'lowpass'; porchB.Q.value = 0.5;
+    master.connect(porchA); porchA.connect(porchB); porchB.connect(limit); limit.connect(ac.destination);
+    const tone = ac.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 4200; tone.Q.value = 0.4;
+    gtrBus = ac.createGain(); gtrBus.connect(tone); dryG = ac.createGain(); tone.connect(dryG); dryG.connect(master);
+    verb = ac.createConvolver(); setRoom();
+    roomWet = ac.createGain(); tone.connect(verb); verb.connect(roomWet); roomWet.connect(master); setPorch();
+    // delay: one dotted-eighth echo at the tempo, darker on each repeat, added here and not baked into any recording
+    dlySend = ac.createGain(); dlySend.gain.value = S.delay;
+    dly = ac.createDelay(2); dly.delayTime.value = 0.75 * 60 / S.tempo;
+    const dLp = ac.createBiquadFilter(); dLp.type = 'lowpass'; dLp.frequency.value = 2200;
+    const fb = ac.createGain(); fb.gain.value = 0.36;
+    tone.connect(dlySend); dlySend.connect(dly); dly.connect(dLp); dLp.connect(fb); fb.connect(dly); dLp.connect(master); dLp.connect(verb);
+    // fuzz on the open-chord bed only: the whole chord through one soft clipper, then rolled off to stay warm
+    bedGain = ac.createGain(); moveGain = ac.createGain(); moveGain.connect(gtrBus);
+    fzDry = ac.createGain(); fzPre = ac.createGain(); fzWet = ac.createGain();
+    const shaper = ac.createWaveShaper(), curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(3 * (i / 511.5 - 1));
+    shaper.curve = curve; shaper.oversample = '2x';
+    const fzLp = ac.createBiquadFilter(); fzLp.type = 'lowpass'; fzLp.frequency.value = 2400; fzLp.Q.value = 0.5;
+    bedGain.connect(fzDry); fzDry.connect(gtrBus);
+    bedGain.connect(fzPre); fzPre.connect(shaper); shaper.connect(fzLp); fzLp.connect(fzWet); fzWet.connect(gtrBus);
+    setFuzz();
+    const padLp = ac.createBiquadFilter(); padLp.type = 'lowpass'; padLp.frequency.value = 900; padLp.Q.value = 0.3;
+    padBus = ac.createGain(); padBus.gain.value = S.pad; padBus.connect(padLp); padLp.connect(master); padLp.connect(verb);
+    const need = new Set(OPEN); for (const z of ZONES) for (const c of z.chords) for (const n of c[1]) need.add(n);
+    for (const m of need) noteBuf[m] = pluckBuffer(m);
+    breathReset = true;                    // start a breath now, so the first open chord and the glow begin together
+    const r = ac.resume && ac.resume(); if (r && r.catch) r.catch(() => {});
+  } catch (e) { soundFail = true; ac = null; }
+  showSound();
+}
+function setRoom() {                         // synthetic stand-in for a mic in a bare room
+  roomLen = S.room;
+  const sr = ac.sampleRate, len = Math.floor(sr * (S.room + 0.2)), ir = ac.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (rand() * 2 - 1) * 0.5 * Math.exp(-6.9 * i / (sr * S.room));
+    for (let k = 0; k < 7; k++) { const at = Math.floor(sr * (0.008 + 0.012 * k + rand() * 0.008)); if (at < len) d[at] += (k % 2 ? -1 : 1) * 0.9 / (1 + k * 0.6); }
+  }
+  verb.buffer = ir;
+}
+function setPorch() {
+  const q = S.porch, t = ac.currentTime, f = 9000 * Math.pow(0.12, q);     // 9 kHz in the room, about 1.1 kHz outside
+  porchA.frequency.setTargetAtTime(f, t, 0.05); porchB.frequency.setTargetAtTime(f * 1.6, t, 0.05);
+  dryG.gain.setTargetAtTime(1 - 0.6 * q, t, 0.05); roomWet.gain.setTargetAtTime(0.4 * (1 + 0.9 * q), t, 0.05);
+}
+function setFuzz() {
+  const a = S.fuzz, t = ac.currentTime;
+  fzDry.gain.setTargetAtTime(1 - 0.7 * a, t, 0.05); fzPre.gain.setTargetAtTime(5 + 28 * a, t, 0.05); fzWet.gain.setTargetAtTime(0.2 * a, t, 0.05);
+}
+function applySound() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  master.gain.setTargetAtTime(muted ? 0 : S.vol, t, 0.05); padBus.gain.setTargetAtTime(S.pad, t, 0.05);
+  dlySend.gain.setTargetAtTime(S.delay, t, 0.05); dly.delayTime.setTargetAtTime(0.75 * 60 / S.tempo, t, 0.2);
+  setFuzz(); setPorch(); if (roomLen !== S.room) setRoom();
+}
+function showSound() {
+  const on = !!ac && !muted; soundBtn.setAttribute('aria-pressed', String(on));
+  chordEl.textContent = soundFail ? 'Sound could not start in this browser.'
+    : !ac ? 'Sound is off. Click anywhere to start the placeholder tones.'
+    : muted ? 'Sound muted. Press M to bring it back.'
+    : sMoving ? curName + ', heading ' + COMPASS[Math.round((((curAng + Math.PI) % TAU) + TAU) % TAU / (TAU / 8)) % 8] + '.'
+    : 'At rest: the open strings, F major 9.' + (curName ? ' Last chord: ' + curName + '.' : '');
+}
+function toggleMute() { if (!ac) { initAudio(); return; } muted = !muted; applySound(); showSound(); }
+function strum(notes, t0, stagger, gain, dest, track) {
+  notes.forEach((m, i) => {
+    const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = noteBuf[m];
+    g.gain.value = gain * (0.75 + 0.25 * rand()); src.connect(g); g.connect(dest);
+    src.onended = () => { try { g.disconnect(); } catch (e) {} };
+    src.start(t0 + i * stagger + rand() * 0.006);
+    if (track) track.push(g);
+  });
+}
+function padOff(now, tau) {
+  for (const v of padVoices) { v.g.gain.cancelScheduledValues(now); v.g.gain.setTargetAtTime(0, now, tau); v.oscs.forEach(o => o.stop(now + tau * 7)); }
+  padVoices = [];
+}
+function padOn(notes, now) {                 // stands in for the strings: holds the chord after the pluck has faded
+  padOff(now, 0.6);
+  for (const m of notes.slice(-4)) {
+    const f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.05, now, 0.7); g.connect(padBus);
+    const oscs = [-6, 6].map(c => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(g); o.start(now); return o; });
+    padVoices.push({ g, oscs });
+  }
+}
+function strumZone(z, now) {
+  const set = ZONES[z].chords, pick = set[voicingIdx[z]++ % set.length];   // a new voicing each visit, so no exact repeats
+  for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
+  moveVoices = [];
+  curZone = z; curName = pick[0]; chordAt = now; candZone = -1;
+  strum(pick[1], now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
+  padOn(pick[1], now);
+}
+function soundStep(dt, steering, tx, tz) {
+  if (!ac || ac.state !== 'running') return;
+  const now = ac.currentTime, sp = Math.hypot(vel.x, vel.z);
+  if (steering) {
+    const ang = sMoving && sp > 1.2 ? Math.atan2(vel.x, vel.z) : Math.atan2(tx, tz);
+    curAng = ang;
+    if (!sMoving) {                          // setting off: the heading at this moment picks the chord
+      sMoving = true; bedGain.gain.setTargetAtTime(0.3, now, 0.8);
+      const z = zoneOf(ang);
+      if (z !== curZone || now - chordAt > 1.2) strumZone(z, now); else padOn(ZONES[z].chords[(voicingIdx[z] + 2) % 3][1], now);
+      showSound();
+    } else {                                 // in flight: a new zone must be entered past the sticky border and held for the dwell
+      const off = Math.abs(angdiff(ang, ZONE_OFFSET + (curZone + 0.5) * ZW));
+      const z = off <= ZW / 2 + S.sticky * Math.PI / 180 ? curZone : zoneOf(ang);
+      if (z !== curZone && sp > 1.2 && S.dwell < 8) {
+        if (z !== candZone) { candZone = z; candT = 0; }
+        candT += dt;
+        if (candT >= S.dwell && now - chordAt >= S.ring) { strumZone(z, now); showSound(); }
+      } else candZone = -1;
+    }
+  } else if (sMoving) {                      // let go: the pluck rings out, the pad releases, the open strings come back
+    sMoving = false; candZone = -1; padOff(now, 0.9); bedGain.gain.setTargetAtTime(1, now, 0.8); showSound();
+  }
+  // the open strings return at the start of every breath in, rolled across a little over half a beat
+  if (breathTick) strum(OPEN, now + 0.02, 60 / S.tempo * (0.11 + rand() * 0.03), 0.34 * S.bed, bedGain);
+  if (sMoving) padBus.gain.setTargetAtTime(S.pad * (0.8 + 0.4 * breath), now, 0.3);
+}
+
+/* ---------- simulation ---------- */
+function step(dt) {
+  time += dt;
+  const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  let side = 0, fwd = 0;
+  if (keys.has('KeyA') || (!typing && keys.has('ArrowLeft'))) side -= 1;
+  if (keys.has('KeyD') || (!typing && keys.has('ArrowRight'))) side += 1;
+  if (keys.has('KeyW') || (!typing && keys.has('ArrowUp'))) fwd += 1;
+  if (keys.has('KeyS') || (!typing && keys.has('ArrowDown'))) fwd -= 1;
+  if (side === 0 && fwd === 0 && pointer.down) { fwd = 1; side = clamp((pointer.x - cx) / (W * 0.3), -1, 1); }
+
+  setCam();
+  let tx = 0, tz = 0, steering = false;
+  if (mode === 0) {            // Steer: thrust along a heading you turn
+    heading += side * 1.9 * dt;
+    const m = fwd < 0 ? 0.5 : 1;
+    tx = Math.sin(heading) * fwd * m; tz = Math.cos(heading) * fwd * m; steering = fwd !== 0;
+  } else {                     // Sidestep and Lead: thrust relative to where the camera looks
+    tx = cosY * side + sinY * fwd; tz = -sinY * side + cosY * fwd;
+    const l = Math.hypot(tx, tz); if (l > 1) { tx /= l; tz /= l; }
+    steering = l > 0;
+  }
+
+  // Catch, carried over from the flat toy: drift while you steer, let go and it swings to a stop just ahead
+  let sp = Math.hypot(vel.x, vel.z);
+  if (steering) { settling = false; hadInput = true; }
+  else if (!settling && hadInput && sp > 0.04 * maxV) {
+    settling = true; hadInput = false; rest.x = pos.x + vel.x * 0.22; rest.z = pos.z + vel.z * 0.22;
+  }
+  if (settling) {
+    vel.x += (38 * (rest.x - pos.x) - 3.2 * vel.x) * dt; vel.z += (38 * (rest.z - pos.z) - 3.2 * vel.z) * dt;
+  } else {
+    vel.x += tx * maxV * 1.3 * dt; vel.z += tz * maxV * 1.3 * dt;
+    const d = Math.exp(-1.1 * dt); vel.x *= d; vel.z *= d;
+    if (mode === 0) {          // grip: momentum bends toward the heading, so turning carves
+      sp = Math.hypot(vel.x, vel.z);
+      if (sp > 0.01) {
+        const fx = Math.sin(heading), fz = Math.cos(heading), sgn = vel.x * fx + vel.z * fz >= 0 ? 1 : -1, g = 1 - Math.exp(-2.5 * dt);
+        vel.x += (fx * sp * sgn - vel.x) * g; vel.z += (fz * sp * sgn - vel.z) * g;
+      }
+    }
+  }
+  pos.x += vel.x * dt; pos.z += vel.z * dt;
+  sp = Math.hypot(vel.x, vel.z);
+  speedS += (clamp(sp / maxV, 0, 1.4) - speedS) * (1 - Math.exp(-12 * dt));
+
+  // Space rises and expands, Shift dips and shrinks
+  const up = keys.has('Space'), down = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC');
+  size += ((up ? 1.9 : down ? 0.45 : 1) - size) * (1 - Math.exp(-7 * dt));
+  pos.y += ((up ? 2.5 : down ? 0.5 : 1.25) - pos.y) * (1 - Math.exp(-4 * dt));
+
+  // Idle jiggle: a damped spring kicked by noise, calmer while travelling
+  const jq = S.jitter, jk = 90 * jq * jq, jc = 9 * jq;   // same reach at any speed, only the tempo changes
+  const sig = Math.pow(jq, 1.5) * (1 - 0.75 * Math.min(1, speedS)) * Math.sqrt(dt);
+  jvx += (-jk * jx - jc * jvx) * dt + gauss() * sig; jvy += (-jk * jy - jc * jvy) * dt + gauss() * sig; jvz += (-jk * jz - jc * jvz) * dt + gauss() * sig;
+  jx += jvx * dt; jy += jvy * dt; jz += jvz * dt;
+  flick += (0.8 + rand() * 0.4 - flick) * (1 - Math.exp(-20 * S.jitter * dt));
+  // the breath: a slow in (two fifths of the cycle) and a longer out; its length is a number of beats at the tempo
+  breathTick = false;
+  if (breathReset) { breathReset = false; breathPh = 0; breathTick = true; }
+  breathPh += dt / (S.breath * 60 / S.tempo);
+  if (breathPh >= 1) { breathPh -= Math.floor(breathPh); breathTick = true; }
+  const bx = breathPh < 0.4 ? breathPh / 0.4 : 1 - (breathPh - 0.4) / 0.6;
+  breath = bx * bx * (3 - 2 * bx);
+  glowB = 1 + (breath - 0.5) * 0.5 * (1 - 0.4 * Math.min(1, speedS));   // deepest at rest, shallower while travelling
+  prx = rx; pry = ry; prz = rz;
+  rx = pos.x + jx; ry = pos.y + jy + Math.sin(time * 1.1) * 0.05; rz = pos.z + jz;
+
+  // the line of light the sprite leaves behind
+  for (const hpt of hist) hpt.a += dt;
+  while (hist.length && hist[0].a > 0.45) hist.shift();
+  hist.push({ x: rx, y: ry, z: rz, a: 0 });
+
+  // camera follows on a soft leash, so a swoop moves the sprite within the frame
+  if (mode === 0) cam.yaw += angdiff(heading, cam.yaw) * (1 - Math.exp(-3.2 * dt));
+  else if (mode === 2 && sp > 0.4) {
+    const d = angdiff(Math.atan2(vel.x, vel.z), cam.yaw), k = Math.abs(d) > 2.3 ? 0.12 : 1;
+    cam.yaw += d * (1 - Math.exp(-0.9 * dt * k * Math.min(1, sp / maxV * 1.5)));
+  }
+  const fk = 1 - Math.exp(-5 * dt);
+  focus.x += (pos.x - focus.x) * fk; focus.z += (pos.z - focus.z) * fk;
+  setCam();
+  cam.x = focus.x - sinY * S.distance; cam.z = focus.z - cosY * S.distance; cam.y = S.distance * 0.386;
+
+  // emission follows speed and size; spread along the path so fast moves do not clump
+  const rate = (16 * (0.75 + 0.5 * breath) + 190 * Math.pow(Math.min(speedS, 1.3), 1.2)) * S.sparks * (0.35 + 0.65 * Math.pow(size, 1.5));
+  emitAcc += rate * dt;
+  while (emitAcc >= 1) { emitAcc -= 1; const f = rand(); spawn(prx + (rx - prx) * f, pry + (ry - pry) * f, prz + (rz - prz) * f, vel.x, vel.z, speedS); }
+  popT -= dt * Math.max(0.2, S.sparks);
+  if (popT <= 0) {
+    popT = 1.6 + rand() * 3;
+    if (speedS < 0.15) { const n = 5 + (rand() * 5 | 0); for (let i = 0; i < n; i++) spawn(rx, ry, rz, 0, 0, 0.35); }
+  }
+
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.life -= dt;
+    if (p.life <= 0) { parts[i] = parts[parts.length - 1]; parts.pop(); continue; }
+    if (p.ground) continue;
+    const d = Math.exp(-p.drag * dt);
+    p.vx = p.vx * d + (rand() - 0.5) * p.wob * dt;
+    p.vy = p.vy * d + (rand() - 0.5) * p.wob * dt - S.fall * dt;
+    p.vz = p.vz * d + (rand() - 0.5) * p.wob * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    if (p.y < 0.02) {          // landed: rest on the plain and glow out
+      p.y = 0.02; p.ground = true; p.crk = false;
+      const l = Math.min(p.life, 0.35 + rand() * 0.5); p.max = l / 0.6; p.life = l;
+    } else if (p.crk && p.life < p.max * 0.4) { p.crk = false; fork(p); }
+  }
+  soundStep(dt, steering, tx, tz);
+}
+
+/* ---------- drawing ---------- */
+const BUCKETS = [[], [], [], [], []];
+const BUCKET_STYLE = [['166,160,168', 0.12], ['166,160,168', 0.22], ['176,170,176', 0.36], ['232,140,84', 0.5], ['255,196,140', 0.9]];
+const GRIT = [[], [], [], []];
+const GRIT_STYLE = [['196,176,178', 0.16], ['196,176,178', 0.3], ['226,120,74', 0.5], ['255,170,110', 0.85]];
+
+function drawSky() {
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sctx.globalCompositeOperation = 'source-over'; sctx.globalAlpha = 1;
+  sctx.clearRect(0, 0, W, H);
+  sctx.fillStyle = skyGrad; sctx.fillRect(0, horizon, W, Math.max(0, H - horizon));
+
+  // warm pool of light on the plain under the sprite: this is what tells you how high it is
+  if (proj(rx, 0, rz)) {
+    const R = out.s * 3.6 * (0.6 + 0.4 * size), k = 0.5 * size * glowB * glowB / (1 + ry * 0.35);
+    sctx.save(); sctx.translate(out.x, out.y); sctx.scale(1, 0.3);
+    const g = sctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    g.addColorStop(0, 'rgba(236,112,58,' + clamp(k, 0, 0.7).toFixed(3) + ')'); g.addColorStop(0.4, 'rgba(190,70,40,' + clamp(k * 0.45, 0, 0.4).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(150,50,30,0)');
+    sctx.globalCompositeOperation = 'lighter'; sctx.fillStyle = g; sctx.beginPath(); sctx.arc(0, 0, R, 0, TAU); sctx.fill();
+    sctx.restore();
+  }
+
+  // desert floor: faint grit everywhere, sparse scrub, and clay that only shows its red inside the sprite's light
+  if (S.scrub > 0) {
+    for (const b of BUCKETS) b.length = 0;
+    for (const b of GRIT) b.length = 0;
+    const lightK = size * glowB / (1 + ry * 0.25);
+    let G = 1.5, R = 36;
+    let i0 = Math.floor((cam.x - R) / G), i1 = Math.floor((cam.x + R) / G), j0 = Math.floor((cam.z - R) / G), j1 = Math.floor((cam.z + R) / G);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (((i + 0.5) * G - cam.x) * sinY + ((j + 0.5) * G - cam.z) * cosY < 0) continue;
+      if (hash(i, j, 1) > 0.6) continue;
+      const gx2 = (i + hash(i, j, 2)) * G, gz2 = (j + hash(i, j, 3)) * G;
+      if (!proj(gx2, 0, gz2) || out.z > R || out.x < -4 || out.x > W + 4) continue;
+      const dx = gx2 - rx, dz = gz2 - rz, lit = lightK / (1 + (dx * dx + dz * dz) / 6);
+      GRIT[lit > 0.4 ? 3 : lit > 0.15 ? 2 : out.z < R * 0.5 ? 1 : 0].push(out.x, out.y, clamp(out.s * 0.012, 1, 2.6));
+    }
+    for (let k = 0; k < 4; k++) {
+      const b = GRIT[k]; if (!b.length) continue;
+      sctx.fillStyle = 'rgba(' + GRIT_STYLE[k][0] + ',' + clamp(GRIT_STYLE[k][1] * S.scrub, 0, 1).toFixed(3) + ')';
+      sctx.beginPath();
+      for (let n = 0; n < b.length; n += 3) sctx.rect(b[n] - b[n + 2] / 2, b[n + 1] - b[n + 2] * 0.3, b[n + 2], b[n + 2] * 0.6);
+      sctx.fill();
+    }
+    G = 6; R = 54;
+    i0 = Math.floor((cam.x - R) / G); i1 = Math.floor((cam.x + R) / G); j0 = Math.floor((cam.z - R) / G); j1 = Math.floor((cam.z + R) / G);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      if (((i + 0.5) * G - cam.x) * sinY + ((j + 0.5) * G - cam.z) * cosY < -G) continue;
+      const h1 = hash(i, j, 5); if (h1 > 0.34) continue;
+      const gx2 = (i + hash(i, j, 6)) * G, gz2 = (j + hash(i, j, 7)) * G;
+      if (!proj(gx2, 0, gz2) || out.z > R || out.x < -60 || out.x > W + 60) continue;
+      const bx = out.x, by = out.y, s = out.s, fog = 1 - out.z / R;
+      const hgt = (0.22 + 0.4 * hash(i, j, 8)) * s, n = 5 + ((hash(i, j, 9) * 4) | 0);
+      const dx = gx2 - rx, dz = gz2 - rz, lit = lightK / (1 + (dx * dx + dz * dz) / 6);
+      const b = BUCKETS[lit > 0.42 ? 4 : lit > 0.16 ? 3 : fog > 0.66 ? 2 : fog > 0.33 ? 1 : 0];
+      const sway = Math.sin(time * 0.9 + h1 * 60) * 0.012 * s;
+      for (let q = 0; q < n; q++) {   // a tuft: a few dry stems fanning from one root
+        const a = (q / (n - 1) - 0.5) * 1.7 + (hash(i * 7 + q, j, 10) - 0.5) * 0.35, l = hgt * (0.6 + 0.4 * hash(i, j * 5 + q, 10));
+        b.push(bx, by, bx + Math.sin(a) * l * 0.9 + sway, by - Math.cos(a) * l * cosP);
+      }
+    }
+    sctx.lineWidth = 1.1; sctx.lineCap = 'round';
+    for (let k = 0; k < 5; k++) {
+      const b = BUCKETS[k]; if (!b.length) continue;
+      sctx.strokeStyle = 'rgba(' + BUCKET_STYLE[k][0] + ',' + clamp(BUCKET_STYLE[k][1] * S.scrub, 0, 1).toFixed(3) + ')';
+      sctx.beginPath();
+      for (let n = 0; n < b.length; n += 4) { sctx.moveTo(b[n], b[n + 1]); sctx.lineTo(b[n + 2], b[n + 3]); }
+      sctx.stroke();
+    }
+  }
+  // while the sound sketch runs: the six chord zones as a faint ring on the ground, the current one lit
+  if (ac && !muted) {
+    sctx.globalCompositeOperation = 'source-over'; sctx.lineCap = 'round'; sctx.lineWidth = 1; sctx.strokeStyle = 'rgba(200,180,170,0.24)';
+    for (let q = 0; q < 6; q++) {
+      const b = ZONE_OFFSET + q * ZW, sx = Math.sin(b), cz = Math.cos(b);
+      if (!proj(pos.x + sx * 2.3, 0, pos.z + cz * 2.3)) continue;
+      const x0 = out.x, y0 = out.y;
+      if (!proj(pos.x + sx * 3.1, 0, pos.z + cz * 3.1)) continue;
+      sctx.beginPath(); sctx.moveTo(x0, y0); sctx.lineTo(out.x, out.y); sctx.stroke();
+    }
+    if (curZone >= 0) {
+      sctx.strokeStyle = sMoving ? 'rgba(255,196,106,0.75)' : 'rgba(255,196,106,0.3)'; sctx.lineWidth = 1.6; sctx.beginPath();
+      let started = false;
+      for (let q = 0; q <= 10; q++) {
+        const b = ZONE_OFFSET + (curZone + q / 10) * ZW;
+        if (!proj(pos.x + Math.sin(b) * 2.7, 0, pos.z + Math.cos(b) * 2.7)) continue;
+        if (started) sctx.lineTo(out.x, out.y); else { sctx.moveTo(out.x, out.y); started = true; }
+      }
+      sctx.stroke();
+    }
+  }
+}
+
+function drawWisps(dt) {
+  if (S.wisps <= 0) return;
+  const G = 8, R = 76;
+  const i0 = Math.floor((cam.x - R) / G), i1 = Math.floor((cam.x + R) / G), j0 = Math.floor((cam.z - R) / G), j1 = Math.floor((cam.z + R) / G);
+  const sp = Math.hypot(vel.x, vel.z);
+  for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+    if (((i + 0.5) * G - cam.x) * sinY + ((j + 0.5) * G - cam.z) * cosY < -G) continue;
+    const h = hash(i, j, 11); if (h > 0.55) continue;
+    const ph = h * 100;
+    let wx = (i + hash(i, j, 12)) * G + Math.sin(time * 0.13 + ph) * 1.6;
+    let wy = 0.6 + Math.pow(hash(i, j, 14), 1.6) * 7 + Math.sin(time * 0.21 + ph * 1.7) * 0.45;
+    let wz = (j + hash(i, j, 13)) * G + Math.cos(time * 0.11 + ph * 2.3) * 1.6;
+    const dx = wx - rx, dy = wy - ry, dz = wz - rz, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    // the sprite's wake: nearby wisps are carried along, swirl a little, then drift home
+    const key = (i + 100000) * 400000 + (j + 100000);
+    let st = wake.get(key);
+    if (!st && d < 9 && sp > 1.5) { st = { ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 }; wake.set(key, st); }
+    if (st) {
+      const f = d < 9 ? (1 - d / 9) * (1 - d / 9) : 0, sw = (h < 0.275 ? 1 : -1) * 0.5;
+      st.vx += ((vel.x - vel.z * sw) * 1.4 * f - 1.2 * st.ox - 0.9 * st.vx) * dt;
+      st.vy += (sp * 0.25 * f - 1.2 * st.oy - 0.9 * st.vy) * dt;
+      st.vz += ((vel.z + vel.x * sw) * 1.4 * f - 1.2 * st.oz - 0.9 * st.vz) * dt;
+      st.ox += st.vx * dt; st.oy += st.vy * dt; st.oz += st.vz * dt;
+      wx += st.ox; wy += st.oy; wz += st.oz;
+      if (f === 0 && Math.abs(st.ox) + Math.abs(st.oy) + Math.abs(st.oz) + Math.abs(st.vx) + Math.abs(st.vy) + Math.abs(st.vz) < 0.03) wake.delete(key);
+    }
+    if (!proj(wx, wy, wz) || out.z > R) continue;
+    // breathing, never strobing: a slow pulse with a faint shimmer, brighter when the sprite is close
+    const b = 0.5 + 0.5 * Math.sin(time * (0.4 + h * 1.3) + ph);
+    const bright = 0.3 + 0.7 * b * b + 0.06 * Math.sin(time * 7 + ph) + (d < 7 ? 0.7 * (1 - d / 7) : 0);
+    const al = clamp(bright * (1 - out.z / R) * S.wisps * 0.85, 0, 1);
+    const s = clamp(out.s * 0.9 * (0.8 + 0.4 * b), 3, 260);
+    if (out.x < -s || out.x > W + s || out.y < -s || out.y > H + s) continue;
+    lctx.globalAlpha = al;
+    lctx.drawImage(wispGlow[(hash(i, j, 15) * 3) | 0], out.x - s / 2, out.y - s / 2, s, s);
+  }
+  if (wake.size > 400) wake.clear();
+}
+
+function draw(dt) {
+  drawStars(dt);
+  drawSky();
+  lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  lctx.globalCompositeOperation = 'source-over'; lctx.globalAlpha = 1; lctx.clearRect(0, 0, W, H);
+  lctx.globalCompositeOperation = 'lighter'; lctx.lineCap = 'round';
+
+  drawWisps(dt);
+
+  // ribbon behind the sprite
+  let px = 0, py = 0, ok = false;
+  const ribK = Math.min(1, speedS * 3);
+  lctx.strokeStyle = heatColour(0.8);
+  for (let k = 0; k < hist.length; k++) {
+    const hp = hist[k], vis = proj(hp.x, hp.y, hp.z);
+    if (vis && ok) {
+      lctx.globalAlpha = Math.pow(1 - hp.a / 0.45, 1.5) * 0.6 * ribK;
+      lctx.lineWidth = clamp(out.s * 0.045 * size, 1, 8);
+      lctx.beginPath(); lctx.moveTo(px, py); lctx.lineTo(out.x, out.y); lctx.stroke();
+    }
+    ok = vis; px = out.x; py = out.y;
+  }
+
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (!proj(p.x, p.y, p.z)) continue;
+    const x1 = out.x, y1 = out.y, s = out.s, f = p.life / p.max;
+    const c = heatColour(p.heat * (0.25 + 0.75 * f));
+    lctx.globalAlpha = Math.min(1, f * 1.5) * (0.6 + 0.25 * rand());
+    if (p.streak && !p.ground && proj(p.x - p.vx * 0.028, p.y - p.vy * 0.028, p.z - p.vz * 0.028)) {
+      lctx.strokeStyle = c; lctx.lineWidth = clamp(p.r * s * 1.1, 0.7, 3.2);
+      lctx.beginPath(); lctx.moveTo(x1, y1); lctx.lineTo(out.x, out.y); lctx.stroke();
+    } else {
+      lctx.fillStyle = c; lctx.beginPath(); lctx.arc(x1, y1, clamp(p.r * s, 0.6, 2.6), 0, TAU); lctx.fill();
+    }
+  }
+
+  // the sprite: a soft halo with a white-hot point
+  if (proj(rx, ry, rz)) {
+    const R = Math.max(8, out.s * (0.18 + 0.1 * Math.min(1, speedS)) * size * (0.85 + 0.3 * flick) * glowB);
+    const g = lctx.createRadialGradient(out.x, out.y, 0, out.x, out.y, R);
+    g.addColorStop(0, 'rgba(255,250,235,1)'); g.addColorStop(0.12, 'rgba(255,214,130,0.9)');
+    g.addColorStop(0.4, 'rgba(255,130,50,0.28)'); g.addColorStop(1, 'rgba(255,90,30,0)');
+    lctx.globalAlpha = 1; lctx.fillStyle = g; lctx.beginPath(); lctx.arc(out.x, out.y, R, 0, TAU); lctx.fill();
+    lctx.fillStyle = '#fffaf0'; lctx.beginPath(); lctx.arc(out.x, out.y, Math.max(1.5, out.s * 0.026 * size), 0, TAU); lctx.fill();
+  }
+
+  // the gentle part: a quarter-size copy, blurred by CSS and screened over the top
+  bctx.globalCompositeOperation = 'source-over'; bctx.clearRect(0, 0, bloom.width, bloom.height);
+  bctx.drawImage(live, 0, 0, bloom.width, bloom.height);
+}
+
+let last = 0;
+function frame(now) {
+  const dt = clamp((now - last) / 1000, 0.001, 0.033); last = now;
+  if (W > 0 && H > 0) { step(dt); draw(dt); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+const feelNote = document.getElementById('feel-note');
+const modeBtns = [...document.querySelectorAll('[data-mode]')];
+const keysSteer = document.getElementById('keys-steer'), keysMove = document.getElementById('keys-move');
+function setMode(m) {
+  mode = m; heading = m === 0 ? cam.yaw : heading; settling = false; hadInput = false;
+  modeBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === m)));
+  feelNote.textContent = MODES[m].note;
+  keysSteer.hidden = m !== 0; keysMove.hidden = m === 0;
+}
+modeBtns.forEach((b, i) => b.addEventListener('click', () => { setMode(i); b.blur(); }));
+
+const panel = document.getElementById('panel'), tuneBtn = document.getElementById('tune-btn');
+function togglePanel(force) {
+  const open = force === undefined ? panel.hidden : force;
+  panel.hidden = !open; tuneBtn.setAttribute('aria-expanded', String(open));
+}
+tuneBtn.addEventListener('click', () => { togglePanel(); tuneBtn.blur(); });
+
+const DEFS = [
+  ['sparks', 'Sparks', 0.2, 3, 0.05], ['reach', 'Reach', 0.3, 2.5, 0.05], ['linger', 'Linger', 0.4, 3, 0.05],
+  ['fall', 'Fall', -1, 3, 0.05], ['glow', 'Glow', 0, 1, 0.02], ['wisps', 'Wisps', 0, 2, 0.05],
+  ['scrub', 'Scrub and grit', 0, 2, 0.05], ['jitter', 'Idle jitter speed', 0.3, 1.5, 0.05], ['distance', 'Camera distance', 4, 12, 0.5], ['sky', 'Sky brightness', 0, 2, 0.05],
+  ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
+  ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'Minimum ring, seconds', 1, 12, 0.5], ['dwell', 'Dwell before a mid-flight change (8 = never)', 0.5, 8, 0.5],
+  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
+];
+const rows = document.getElementById('rows'), inputs = {};
+for (const [key, label, min, max, stepv] of DEFS) {
+  if (key === 'tempo') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Breath'; rows.append(hd); }
+  if (key === 'vol') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Sound sketch (placeholder tones)'; rows.append(hd); }
+  const row = document.createElement('div'); row.className = 'row';
+  const lab = document.createElement('label'); lab.htmlFor = 's-' + key; lab.textContent = label;
+  const o = document.createElement('output'); o.htmlFor = 's-' + key;
+  const inp = document.createElement('input');
+  Object.assign(inp, { type: 'range', id: 's-' + key, min, max, step: stepv });
+  inp.addEventListener('input', () => { S[key] = parseFloat(inp.value); o.textContent = inp.value; applyGlow(); });
+  inp.addEventListener('change', () => inp.blur());
+  row.append(lab, o, inp); rows.append(row); inputs[key] = { inp, o };
+}
+function applyGlow() { bloom.style.opacity = String(S.glow); applySound(); }
+function syncInputs() { for (const k in inputs) { inputs[k].inp.value = S[k]; inputs[k].o.textContent = String(S[k]); } applyGlow(); }
+
+const copyBtn = document.getElementById('copy-btn'), copyOut = document.getElementById('copy-out');
+copyBtn.addEventListener('click', () => {
+  const text = JSON.stringify(Object.assign({ controls: MODES[mode].name }, S), null, 1);
+  const fallback = () => { copyOut.hidden = false; copyOut.value = text; copyOut.focus(); copyOut.select(); };
+  try { navigator.clipboard.writeText(text).then(() => { copyBtn.textContent = 'Copied'; setTimeout(() => copyBtn.textContent = 'Copy settings', 1400); }, fallback); }
+  catch (e) { fallback(); }
+  copyBtn.blur();
+});
+document.getElementById('reset-btn').addEventListener('click', e => { Object.assign(S, DEFAULTS); syncInputs(); e.currentTarget.blur(); });
+
+addEventListener('keydown', e => {
+  const inField = /^(INPUT|TEXTAREA)$/.test(e.target.tagName || '');
+  if (e.code === 'Space' || (!inField && e.code.startsWith('Arrow'))) e.preventDefault();
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  keys.add(e.code);
+  const dm = /^Digit([1-3])$/.exec(e.code);
+  if (dm) setMode(+dm[1] - 1);
+  else if (e.code === 'KeyT') togglePanel(); else if (e.code === 'KeyM') toggleMute(); else if (e.code === 'Escape') togglePanel(false);
+});
+addEventListener('keyup', e => keys.delete(e.code));
+
+const setAwake = on => document.body.classList.toggle('asleep', !on);
+addEventListener('blur', () => { keys.clear(); pointer.down = false; setAwake(false); if (ac) { const r = ac.suspend(); if (r && r.catch) r.catch(() => {}); } });
+addEventListener('focus', () => { setAwake(true); if (ac) { const r = ac.resume(); if (r && r.catch) r.catch(() => {}); } });
+soundBtn.addEventListener('click', () => { toggleMute(); soundBtn.blur(); });
+addEventListener('click', () => { if (!ac) initAudio(); });
+live.addEventListener('pointerdown', e => { window.focus(); setAwake(true); pointer.down = true; pointer.x = e.clientX; pointer.y = e.clientY; try { live.setPointerCapture(e.pointerId); } catch (err) {} });
+live.addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY; });
+for (const t of ['pointerup', 'pointercancel']) live.addEventListener(t, () => { pointer.down = false; });
+addEventListener('resize', resize);
+
+/* ---------- boot (keeps controls and tuning across a republish) ---------- */
+function start(data) {
+  if (data && data.S) for (const k in DEFAULTS) if (typeof data.S[k] === 'number') S[k] = data.S[k];
+  S.tempo = Math.max(60, S.tempo);     // 60 is the floor, even if an older session saved something slower
+  initSky(); resize(); syncInputs(); setMode(data && Number.isInteger(data.mode) ? clamp(data.mode, 0, MODES.length - 1) : 2);
+  setAwake(document.hasFocus());
+  last = performance.now(); requestAnimationFrame(frame);
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ mode, S }));
+if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

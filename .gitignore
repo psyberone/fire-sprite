@@ -1,0 +1,10 @@
+# Source star maps are 130 MB and up; keep them out of the repository (see tools/convert_starmap.py)
+*.exr
+
+# Raw recording takes; keep trimmed, chosen clips under web/ instead
+recordings/raw/
+
+.DS_Store
+node_modules/
+__pycache__/
+*.pyc
