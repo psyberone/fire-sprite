@@ -27,8 +27,23 @@ What that showed: the long coast was not the fun part. The fun is the release.
 | Thrust | 1.3 x top speed per second |
 | Drag | 1.1 per second |
 | Rest point on release | position + velocity x 0.22 s |
-| Spring to the rest point | stiffness 38, damping 3.2 (underdamped, one visible overshoot) |
+| Spring to the rest point | stiffness 38, damping 3.2 (underdamped) |
 | Top speed (plain sketch) | 9 units per second |
+
+Measured from the code, releasing at top speed (about 10.6 units per second):
+
+- The rest point is about 2.3 units ahead.
+- The sprite overshoots it by a little over half that distance, about 1.3 units.
+- It then swings back and forth, each swing a bit under half the size of the last, and is at rest in
+  about 3.4 seconds.
+
+An earlier version of this record said "one visible overshoot". That was wrong: three or four swings are
+large enough to see. The tests in `tests/movement.test.ts` pin the real numbers.
+
+### Platform
+
+A web page, written in TypeScript. Chosen over a game engine because the toy already runs there, sharing it
+is a link, and testing is ordinary tooling. Gamepads work in browsers too.
 
 ### Camera and controls
 
@@ -121,6 +136,8 @@ The logic is decided. The tones are placeholders.
 - In flight the chord changes only after it has rung for 5 seconds and the new zone has been held for
   2.5 seconds, with an 8 degree sticky border.
 - The chord logic ignores the backwards swing at the end of a Catch stop.
+- All chord timing (the 5 second ring, the 2.5 second dwell, the 1.2 second re-strum gap) is measured on
+  the simulation's clock, not the sound card's.
 - The feeling to aim for: **you are on the porch, listening to someone play in the living room.**
 - A little delay (one dotted-eighth echo at the tempo) and a little fuzz on the open chord. Both are added
   in the toy, not baked into recordings, so they stay adjustable.
@@ -134,7 +151,8 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
 
 ## Open questions
 
-- **Web page or game engine?** Not decided. The sky layer already uses WebGL. Everything else is 2D canvas.
+- **A fixed time step?** The page steps the rules with the display's frame time. A fixed step with
+  interpolated drawing would make play identical on every machine, at the cost of touching the feel.
 - **Six zones or eight?** Six fits the chain of thirds. Eight would give every keyboard direction its own
   chord, at the cost of two chords from outside the chain.
 - **Which guitar and which microphone position?** To be settled by ear after the test session.
@@ -162,7 +180,7 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
 ## Things learned the hard way
 
 - A browser opened from disk cannot give an image to WebGL. Serve the folder.
-- The sketch's clock is not fixed, so a slow machine runs the simulation slow. One test failed for that
+- The page caps its frame time, so a slow machine runs the simulation slow. One test failed for that
   reason alone.
 - Picking the chord from current velocity at the moment of setting off is wrong, because the sprite may
   still be swinging from the last stop. Use the direction being pushed.

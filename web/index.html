@@ -110,13 +110,20 @@ kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim
   <textarea id="copy-out" hidden readonly aria-label="Settings to copy"></textarea>
 </aside>
 
-<script>
+<script type="module">
+// The rules (movement, chord zones, breath) live in src/core and are covered by tests/.
+// This page keeps what cannot be pure: drawing, sound, input and the tuning panel.
+import {
+  MOVE, createMoveState, stepMovement,
+  ZONES, OPEN_STRINGS, ZONE_OFFSET, ZONE_WIDTH, compassName, createChordState, stepChords,
+  createBreathState, stepBreath,
+} from '../src/core/index.ts';
+
 (() => {
 'use strict';
 const TAU = Math.PI * 2, rand = Math.random;
 const gauss = () => (rand() + rand() + rand() - 1.5) * 2;
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-const angdiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 // Everything in the world is placed by this hash: the plain is endless and the same each time you return to a spot.
 function hash(i, j, k) {
   let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1442695041)) | 0;
@@ -138,23 +145,25 @@ const MODES = [
   { name: 'Lead',     note: 'Move any way you like. The camera drifts round to get behind you.' }
 ];
 let mode = 0, time = 0;
-const maxV = 9;
-const pos = { x: 0, y: 1.25, z: 0 }, vel = { x: 0, z: 0 }, rest = { x: 0, z: 0 }, focus = { x: 0, z: 0 };
-let heading = 0, settling = false, hadInput = false;
+const MODE_NAMES = ['steer', 'sidestep', 'lead'];
+const maxV = MOVE.maxSpeed;
+const move = createMoveState(), chords = createChordState(), breathing = createBreathState();
+const pos = move.pos, vel = move.vel, focus = move.focus;   // the core owns x and z; height is this page's business
+pos.y = 1.25;
 let size = 1, speedS = 0, flick = 1;
 let jx = 0, jy = 0, jz = 0, jvx = 0, jvy = 0, jvz = 0;
 let rx = 0, ry = 1.25, rz = 0, prx = 0, pry = 1.25, prz = 0;
 let emitAcc = 0, popT = 2;
-let breathPh = 0, breath = 0, glowB = 1, breathTick = false, breathReset = false;
+let breath = 0, glowB = 1, breathTick = false, breathReset = false;
 const parts = [], MAX_PARTS = 2200, hist = [], wake = new Map();
 const keys = new Set(), pointer = { down: false, x: 0, y: 0 };
 
 /* ---------- camera: behind and above, pitched slightly down, never rolls ---------- */
 const PITCH = -0.07, cosP = Math.cos(PITCH), sinP = Math.sin(PITCH);
-const cam = { x: 0, y: 2.7, z: -7, yaw: 0 };
+const cam = { x: 0, y: 2.7, z: -7 };
 let sinY = 0, cosY = 1;
 const out = { x: 0, y: 0, s: 0, z: 0 };
-function setCam() { sinY = Math.sin(cam.yaw); cosY = Math.cos(cam.yaw); }
+function setCam() { sinY = Math.sin(move.camYaw); cosY = Math.cos(move.camYaw); }
 function proj(x, y, z) {
   const dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
   const xr = dx * cosY - dz * sinY, zr = dx * sinY + dz * cosY;
@@ -293,26 +302,11 @@ function fork(p) {
 }
 
 /* ---------- sound sketch: placeholder plucked tones, not the final guitar ----------
-   Six heading zones round the compass, one harmony each, neighbours sharing two notes: the chain of thirds
-   inside FACGCE. A chord is strummed when movement starts and held by a soft pad until it stops.
-   Angles run from south toward west, matching the world axes. */
-const ZONE_OFFSET = -37.5 * Math.PI / 180;   // borders sit 7.5 degrees clear of the keyboard's eight directions
-const ZONES = [
-  { dir: 'south',      chords: [['F major 7', [41, 48, 57, 60, 64]], ['F add 9', [41, 48, 55, 57, 60]], ['F', [41, 45, 48, 53, 57]]] },
-  { dir: 'south-west', chords: [['A minor 7, open strings', [45, 48, 55, 60, 64]], ['A minor', [45, 52, 57, 60, 64]], ['A minor 7', [45, 52, 55, 60, 64]]] },
-  { dir: 'north-west', chords: [['C, open strings', [48, 55, 60, 64]], ['C major 7', [48, 55, 59, 64]], ['C add 9', [48, 52, 55, 62, 64]]] },
-  { dir: 'north',      chords: [['E minor', [52, 55, 59, 64]], ['E minor, wide', [52, 59, 64, 67]], ['E minor 7', [52, 55, 62, 64]]] },
-  { dir: 'north-east', chords: [['G', [43, 50, 55, 59, 62]], ['G 6', [43, 50, 55, 59, 64]], ['G add 9', [43, 50, 57, 59, 62]]] },
-  { dir: 'south-east', chords: [['D minor', [50, 57, 62, 65]], ['D minor 7', [50, 57, 60, 65]], ['D minor over A', [45, 50, 57, 62, 65]]] }
-];
-const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-const OPEN = [41, 45, 48, 55, 60, 64];       // F A C G C E
-const ZW = TAU / 6;
-const zoneOf = a => Math.floor(((((a - ZONE_OFFSET) % TAU) + TAU) % TAU) / ZW) % 6;
+   Which chord sounds, and when, is decided by src/core/chords. This section only makes the sound. */
 let ac = null, master = null, gtrBus = null, padBus = null, bedGain = null, moveGain = null, muted = false, soundFail = false;
 let porchA = null, porchB = null, dryG = null, roomWet = null, verb = null, roomLen = 0, dly = null, dlySend = null, fzPre = null, fzWet = null, fzDry = null;
-const noteBuf = {}, voicingIdx = [0, 0, 0, 0, 0, 0];
-let curAng = 0, sMoving = false, curZone = -1, curName = '', chordAt = -1e9, candZone = -1, candT = 0, nextBed = 0, padVoices = [], moveVoices = [];
+const noteBuf = {};
+let padVoices = [], moveVoices = [];
 const chordEl = document.getElementById('chord'), soundBtn = document.getElementById('sound-btn');
 
 function pluckBuffer(midi) {                 // a plucked string by Karplus-Strong, rendered once per pitch
@@ -365,7 +359,7 @@ function initAudio() {
     setFuzz();
     const padLp = ac.createBiquadFilter(); padLp.type = 'lowpass'; padLp.frequency.value = 900; padLp.Q.value = 0.3;
     padBus = ac.createGain(); padBus.gain.value = S.pad; padBus.connect(padLp); padLp.connect(master); padLp.connect(verb);
-    const need = new Set(OPEN); for (const z of ZONES) for (const c of z.chords) for (const n of c[1]) need.add(n);
+    const need = new Set(OPEN_STRINGS); for (const z of ZONES) for (const v of z.voicings) for (const n of v.notes) need.add(n);
     for (const m of need) noteBuf[m] = pluckBuffer(m);
     breathReset = true;                    // start a breath now, so the first open chord and the glow begin together
     const r = ac.resume && ac.resume(); if (r && r.catch) r.catch(() => {});
@@ -403,8 +397,8 @@ function showSound() {
   chordEl.textContent = soundFail ? 'Sound could not start in this browser.'
     : !ac ? 'Sound is off. Click anywhere to start the placeholder tones.'
     : muted ? 'Sound muted. Press M to bring it back.'
-    : sMoving ? curName + ', heading ' + COMPASS[Math.round((((curAng + Math.PI) % TAU) + TAU) % TAU / (TAU / 8)) % 8] + '.'
-    : 'At rest: the open strings, F major 9.' + (curName ? ' Last chord: ' + curName + '.' : '');
+    : chords.moving ? chords.voicing.name + ', heading ' + compassName(chords.angle) + '.'
+    : 'At rest: the open strings, F major 9.' + (chords.voicing ? ' Last chord: ' + chords.voicing.name + '.' : '');
 }
 function toggleMute() { if (!ac) { initAudio(); return; } muted = !muted; applySound(); showSound(); }
 function strum(notes, t0, stagger, gain, dest, track) {
@@ -428,40 +422,29 @@ function padOn(notes, now) {                 // stands in for the strings: holds
     padVoices.push({ g, oscs });
   }
 }
-function strumZone(z, now) {
-  const set = ZONES[z].chords, pick = set[voicingIdx[z]++ % set.length];   // a new voicing each visit, so no exact repeats
+function playChord(voicing, now) {
   for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
   moveVoices = [];
-  curZone = z; curName = pick[0]; chordAt = now; candZone = -1;
-  strum(pick[1], now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
-  padOn(pick[1], now);
+  strum(voicing.notes, now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
+  padOn(voicing.notes, now);
 }
 function soundStep(dt, steering, tx, tz) {
   if (!ac || ac.state !== 'running') return;
-  const now = ac.currentTime, sp = Math.hypot(vel.x, vel.z);
-  if (steering) {
-    const ang = sMoving && sp > 1.2 ? Math.atan2(vel.x, vel.z) : Math.atan2(tx, tz);
-    curAng = ang;
-    if (!sMoving) {                          // setting off: the heading at this moment picks the chord
-      sMoving = true; bedGain.gain.setTargetAtTime(0.3, now, 0.8);
-      const z = zoneOf(ang);
-      if (z !== curZone || now - chordAt > 1.2) strumZone(z, now); else padOn(ZONES[z].chords[(voicingIdx[z] + 2) % 3][1], now);
-      showSound();
-    } else {                                 // in flight: a new zone must be entered past the sticky border and held for the dwell
-      const off = Math.abs(angdiff(ang, ZONE_OFFSET + (curZone + 0.5) * ZW));
-      const z = off <= ZW / 2 + S.sticky * Math.PI / 180 ? curZone : zoneOf(ang);
-      if (z !== curZone && sp > 1.2 && S.dwell < 8) {
-        if (z !== candZone) { candZone = z; candT = 0; }
-        candT += dt;
-        if (candT >= S.dwell && now - chordAt >= S.ring) { strumZone(z, now); showSound(); }
-      } else candZone = -1;
+  const now = ac.currentTime;
+  const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z }, dt,
+    { minRing: S.ring, dwell: S.dwell, stickyDeg: S.sticky });
+  for (const e of events) {
+    if (e.type === 'release') {              // let go: the pluck rings out, the pad releases, the open strings come back
+      padOff(now, 0.9); bedGain.gain.setTargetAtTime(1, now, 0.8);
+    } else {                                 // a strum, or the same chord held again without one
+      bedGain.gain.setTargetAtTime(0.3, now, 0.8);
+      if (e.type === 'strum') playChord(e.voicing, now); else padOn(e.voicing.notes, now);
     }
-  } else if (sMoving) {                      // let go: the pluck rings out, the pad releases, the open strings come back
-    sMoving = false; candZone = -1; padOff(now, 0.9); bedGain.gain.setTargetAtTime(1, now, 0.8); showSound();
+    showSound();
   }
   // the open strings return at the start of every breath in, rolled across a little over half a beat
-  if (breathTick) strum(OPEN, now + 0.02, 60 / S.tempo * (0.11 + rand() * 0.03), 0.34 * S.bed, bedGain);
-  if (sMoving) padBus.gain.setTargetAtTime(S.pad * (0.8 + 0.4 * breath), now, 0.3);
+  if (breathTick) strum(OPEN_STRINGS, now + 0.02, 60 / S.tempo * (0.11 + rand() * 0.03), 0.34 * S.bed, bedGain);
+  if (chords.moving) padBus.gain.setTargetAtTime(S.pad * (0.8 + 0.4 * breath), now, 0.3);
 }
 
 /* ---------- simulation ---------- */
@@ -475,39 +458,9 @@ function step(dt) {
   if (keys.has('KeyS') || (!typing && keys.has('ArrowDown'))) fwd -= 1;
   if (side === 0 && fwd === 0 && pointer.down) { fwd = 1; side = clamp((pointer.x - cx) / (W * 0.3), -1, 1); }
 
-  setCam();
-  let tx = 0, tz = 0, steering = false;
-  if (mode === 0) {            // Steer: thrust along a heading you turn
-    heading += side * 1.9 * dt;
-    const m = fwd < 0 ? 0.5 : 1;
-    tx = Math.sin(heading) * fwd * m; tz = Math.cos(heading) * fwd * m; steering = fwd !== 0;
-  } else {                     // Sidestep and Lead: thrust relative to where the camera looks
-    tx = cosY * side + sinY * fwd; tz = -sinY * side + cosY * fwd;
-    const l = Math.hypot(tx, tz); if (l > 1) { tx /= l; tz /= l; }
-    steering = l > 0;
-  }
-
-  // Catch, carried over from the flat toy: drift while you steer, let go and it swings to a stop just ahead
-  let sp = Math.hypot(vel.x, vel.z);
-  if (steering) { settling = false; hadInput = true; }
-  else if (!settling && hadInput && sp > 0.04 * maxV) {
-    settling = true; hadInput = false; rest.x = pos.x + vel.x * 0.22; rest.z = pos.z + vel.z * 0.22;
-  }
-  if (settling) {
-    vel.x += (38 * (rest.x - pos.x) - 3.2 * vel.x) * dt; vel.z += (38 * (rest.z - pos.z) - 3.2 * vel.z) * dt;
-  } else {
-    vel.x += tx * maxV * 1.3 * dt; vel.z += tz * maxV * 1.3 * dt;
-    const d = Math.exp(-1.1 * dt); vel.x *= d; vel.z *= d;
-    if (mode === 0) {          // grip: momentum bends toward the heading, so turning carves
-      sp = Math.hypot(vel.x, vel.z);
-      if (sp > 0.01) {
-        const fx = Math.sin(heading), fz = Math.cos(heading), sgn = vel.x * fx + vel.z * fz >= 0 ? 1 : -1, g = 1 - Math.exp(-2.5 * dt);
-        vel.x += (fx * sp * sgn - vel.x) * g; vel.z += (fz * sp * sgn - vel.z) * g;
-      }
-    }
-  }
-  pos.x += vel.x * dt; pos.z += vel.z * dt;
-  sp = Math.hypot(vel.x, vel.z);
+  // Catch, the three control schemes and the camera's follow: src/core/movement
+  const mv = stepMovement(move, { side, fwd }, MODE_NAMES[mode], dt);
+  const steering = mv.steering, tx = mv.thrustX, tz = mv.thrustZ, sp = mv.speed;
   speedS += (clamp(sp / maxV, 0, 1.4) - speedS) * (1 - Math.exp(-12 * dt));
 
   // Space rises and expands, Shift dips and shrinks
@@ -522,12 +475,8 @@ function step(dt) {
   jx += jvx * dt; jy += jvy * dt; jz += jvz * dt;
   flick += (0.8 + rand() * 0.4 - flick) * (1 - Math.exp(-20 * S.jitter * dt));
   // the breath: a slow in (two fifths of the cycle) and a longer out; its length is a number of beats at the tempo
-  breathTick = false;
-  if (breathReset) { breathReset = false; breathPh = 0; breathTick = true; }
-  breathPh += dt / (S.breath * 60 / S.tempo);
-  if (breathPh >= 1) { breathPh -= Math.floor(breathPh); breathTick = true; }
-  const bx = breathPh < 0.4 ? breathPh / 0.4 : 1 - (breathPh - 0.4) / 0.6;
-  breath = bx * bx * (3 - 2 * bx);
+  breathTick = stepBreath(breathing, dt, S.tempo, S.breath, breathReset);
+  breathReset = false; breath = breathing.level;
   glowB = 1 + (breath - 0.5) * 0.5 * (1 - 0.4 * Math.min(1, speedS));   // deepest at rest, shallower while travelling
   prx = rx; pry = ry; prz = rz;
   rx = pos.x + jx; ry = pos.y + jy + Math.sin(time * 1.1) * 0.05; rz = pos.z + jz;
@@ -537,14 +486,7 @@ function step(dt) {
   while (hist.length && hist[0].a > 0.45) hist.shift();
   hist.push({ x: rx, y: ry, z: rz, a: 0 });
 
-  // camera follows on a soft leash, so a swoop moves the sprite within the frame
-  if (mode === 0) cam.yaw += angdiff(heading, cam.yaw) * (1 - Math.exp(-3.2 * dt));
-  else if (mode === 2 && sp > 0.4) {
-    const d = angdiff(Math.atan2(vel.x, vel.z), cam.yaw), k = Math.abs(d) > 2.3 ? 0.12 : 1;
-    cam.yaw += d * (1 - Math.exp(-0.9 * dt * k * Math.min(1, sp / maxV * 1.5)));
-  }
-  const fk = 1 - Math.exp(-5 * dt);
-  focus.x += (pos.x - focus.x) * fk; focus.z += (pos.z - focus.z) * fk;
+  // the camera's yaw and focus were advanced by the core above; place the camera from them
   setCam();
   cam.x = focus.x - sinY * S.distance; cam.z = focus.z - cosY * S.distance; cam.y = S.distance * 0.386;
 
@@ -651,17 +593,17 @@ function drawSky() {
   if (ac && !muted) {
     sctx.globalCompositeOperation = 'source-over'; sctx.lineCap = 'round'; sctx.lineWidth = 1; sctx.strokeStyle = 'rgba(200,180,170,0.24)';
     for (let q = 0; q < 6; q++) {
-      const b = ZONE_OFFSET + q * ZW, sx = Math.sin(b), cz = Math.cos(b);
+      const b = ZONE_OFFSET + q * ZONE_WIDTH, sx = Math.sin(b), cz = Math.cos(b);
       if (!proj(pos.x + sx * 2.3, 0, pos.z + cz * 2.3)) continue;
       const x0 = out.x, y0 = out.y;
       if (!proj(pos.x + sx * 3.1, 0, pos.z + cz * 3.1)) continue;
       sctx.beginPath(); sctx.moveTo(x0, y0); sctx.lineTo(out.x, out.y); sctx.stroke();
     }
-    if (curZone >= 0) {
-      sctx.strokeStyle = sMoving ? 'rgba(255,196,106,0.75)' : 'rgba(255,196,106,0.3)'; sctx.lineWidth = 1.6; sctx.beginPath();
+    if (chords.zone >= 0) {
+      sctx.strokeStyle = chords.moving ? 'rgba(255,196,106,0.75)' : 'rgba(255,196,106,0.3)'; sctx.lineWidth = 1.6; sctx.beginPath();
       let started = false;
       for (let q = 0; q <= 10; q++) {
-        const b = ZONE_OFFSET + (curZone + q / 10) * ZW;
+        const b = ZONE_OFFSET + (chords.zone + q / 10) * ZONE_WIDTH;
         if (!proj(pos.x + Math.sin(b) * 2.7, 0, pos.z + Math.cos(b) * 2.7)) continue;
         if (started) sctx.lineTo(out.x, out.y); else { sctx.moveTo(out.x, out.y); started = true; }
       }
@@ -773,7 +715,7 @@ const feelNote = document.getElementById('feel-note');
 const modeBtns = [...document.querySelectorAll('[data-mode]')];
 const keysSteer = document.getElementById('keys-steer'), keysMove = document.getElementById('keys-move');
 function setMode(m) {
-  mode = m; heading = m === 0 ? cam.yaw : heading; settling = false; hadInput = false;
+  mode = m; if (m === 0) move.heading = move.camYaw; move.settling = false; move.hadInput = false;
   modeBtns.forEach((b, i) => b.setAttribute('aria-pressed', String(i === m)));
   feelNote.textContent = MODES[m].note;
   keysSteer.hidden = m !== 0; keysMove.hidden = m === 0;
