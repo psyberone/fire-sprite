@@ -11,8 +11,8 @@ and make the sparks dance. Like Flower, but far simpler. No story, only somethin
 Three rules that shape everything:
 
 - **Keep it simple.** Prefer ideas that make the one verb (moving) richer over ideas that add new verbs.
-- **No AI-generated art or audio assets.** Procedural art is fine. Real data is fine. Sound is a real
-  instrument played by a person.
+- **No AI-generated art or audio assets.** Art and sound made by code at runtime are fine. Real data is
+  fine. In the game, sound is real instruments played by a person.
 - **Say plainly how it was made.** The ideas and the decisions are Michael's. The code was written by an AI
   assistant (Claude) in conversation with him. Neither half of that is hidden.
 
@@ -63,6 +63,18 @@ Decided 6 December. These are two separate things.
   investment in graphics, sound and design goes.
 
 Why split them: the game can leave cleanly, and the toy never has to grow up.
+
+What belongs to which, decided 6 December:
+
+| | The toy | The game |
+|---|---|---|
+| Sound | Tones synthesized by code. This is its sound for good, not a stand-in | Real instruments through real amps, with real room noise |
+| Name | Fire Sprite | Open. See "Title" |
+| The Moab trip and its recordings | No | Yes |
+| Processing after recording | Does not apply | On the computer, with industry-standard tools |
+
+The toy is the inspiration and the playground. A private copy of it is still the place to audition
+recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
 distance, sky brightness, tempo, beats per breath, the sound sketch's levels, and three of the chord
@@ -138,7 +150,8 @@ Three of these are design choices, not only looks:
 
 ### Sound
 
-The logic is decided. The tones are placeholders.
+The logic is decided and is shared by the toy and the game. In the toy the tones are synthesized by code,
+and they stay that way. The real guitar described below belongs to the game.
 
 - Tuning: **FACGCE**. The open strings stack in thirds (F A C E G), so almost any combination is consonant.
 - At rest: the open strings, F major 9, strummed at the start of every breath in.
@@ -164,10 +177,10 @@ The logic is decided. The tones are placeholders.
 - All chord timing (the 5 second ring, the 2.5 second dwell, the 1.2 second re-strum gap) is measured on
   the simulation's clock, not the sound card's.
 - The feeling to aim for: **you are on the porch, listening to someone play in the living room.**
-- A little delay (one dotted-eighth echo at the tempo) and a little fuzz on the open chord. Both are added
-  in the toy, not baked into recordings, so they stay adjustable.
-- Target timbre: a warm Telecaster, mic'd through an amp in a room. Warmth comes from the whole chain
-  (neck pickup, clean amp, soft touch, distance), not only from the guitar.
+- A little delay (one dotted-eighth echo at the tempo) and a little fuzz on the open chord. In the toy both
+  are synthesized and adjustable. For the game they are added after recording, not baked into the takes.
+- Target timbre for the game: a warm Telecaster, mic'd through an amp in a room. Warmth comes from the whole
+  chain (neck pickup, clean amp, soft touch, distance), not only from the guitar.
 
 ### The opening
 
@@ -180,20 +193,25 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
   interpolated drawing would make play identical on every machine, at the cost of touching the feel.
 - **Six zones or eight?** Six fits the chain of thirds. Eight would give every keyboard direction its own
   chord, at the cost of two chords from outside the chain.
-- **Which guitar and which microphone position?** To be settled by ear after the test session.
+- **Which guitar and which microphone position?** A question for the game, to be settled by ear after the
+  test session. Candidates: a second-hand Telecaster, still to be found, and a Fender Tim Armstrong
+  acoustic-electric that may already be in the family. Whatever is used needs a working neck pickup and has
+  to hold FACGCE, which raises two strings above standard.
 - **Does the campfire fade completely?** A faint ember bed left behind would be the only landmark on the
   plain: a home to return to, and possibly an ending.
 - **Fuzz on which layer?** Currently on the open-chord bed. It may have been meant for the sustain layer.
 - **Camera height.** The chosen distance puts the camera nearly level with the sprite.
 - **How does a held chord sustain?** A strummed chord dies in seconds. The sketch uses a plain synth pad as
   a stand-in for strings.
-
 - **The sprite's resting height.** The range is agreed: about 1 ft at the lowest and 5 ft at the highest.
   Lower than that starts to feel like racing, or like miniatures. Where it rests inside that range is not
   chosen; about 3 ft has been suggested. The page currently rests at 1.25 units, dips to 0.5 and rises
   to 2.5.
-- **What do the toy and the game share?** The tested core, the guitar recordings and the title could each
-  be shared or kept for the game. Whatever goes into the toy is given away.
+- **Do the toy and the game share code?** The recordings, the name and the trip are settled (see "The toy
+  and the game"). Whether the game builds on the toy's tested core or starts fresh is not.
+- **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
+  (noise removal, "enhance", automatic mastering). Which of those are acceptable under the first rule has
+  not been discussed. Raised by Claude, not yet answered.
 - **Do the design limits hold in the sandbox?** The 60 beats per minute floor is a rule for our own tuning.
   Whether a visitor may go below it is not decided.
 
@@ -214,6 +232,10 @@ One night, in real time.
 
 Sound for it:
 
+- Real instruments through real amps in a real room, room noise included. Processing afterwards is done on
+  the computer with industry-standard tools.
+- The guitar test session (`docs/recording-session.md`) is early work on the game. It depends on when the
+  player is free and on having the right instruments, and it has no deadline.
 - One uninterrupted night of ambience, recorded outside Moab. Two microphones on one sandbagged stand: one
   near the ground, because that is where the sprite spends most of its time, and one about 5 ft up. Wind
   covers on both. The equipment can be rented.
@@ -221,7 +243,8 @@ Sound for it:
 
 ## Title
 
-"Fire Sprite" is the working title.
+"Fire Sprite" is the toy's name and stays the toy's name. It is also the working title of the game, whose
+real title is open. Everything below is about the game.
 
 - **"Ember" has the right feel.** It is slow, warm and low, and it evokes the calm this is going for. In the
   opening the player is, literally, an ember leaving the fire.
