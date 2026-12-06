@@ -147,19 +147,29 @@ describe('setting off', () => {
   it('strums the chord for the direction pushed', () => {
     const s = createChordState();
     const events = stepChords(s, pushing(NORTH), DT, SETTINGS);
-    expect(events).toEqual([{ type: 'strum', zone: 3, voicing: ZONES[3]!.voicings[0] }]);
+    expect(events).toEqual([{ type: 'strum', zone: 3, voicing: ZONES[3]!.voicings[0], held: true }]);
     expect(s.moving).toBe(true);
   });
 
   it('uses the direction pushed, not leftover swing from the last stop', () => {
     // Regression: after a Catch the sprite is still swinging south-north when the player pushes west.
+    // The chord asked for must be the one for west. (F is still sounding, so it is held and C waits its turn.)
     const s = createChordState();
     run(s, pushing(SOUTH), 1);
     run(s, RESTING, 1.6);
     const swingingNorth: ChordInput = { steering: true, thrustX: 1, thrustZ: 0, velX: 0, velZ: -3 };
     const events = stepChords(s, swingingNorth, DT, SETTINGS);
-    expect(strums(events)).toHaveLength(1);
-    expect(ZONES[s.zone]!.chord).toBe('C');
+    expect(ZONES[s.wanted]!.chord).toBe('C');
+    expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
+    const later = run(s, swingingNorth, 4);
+    expect(strums(later).map((e) => (e.type === 'strum' ? ZONES[e.zone]!.chord : ''))).toEqual(['C']);
+  });
+
+  it('uses the direction pushed, not leftover swing, when setting off from quiet', () => {
+    const s = createChordState();
+    const swingingNorth: ChordInput = { steering: true, thrustX: 1, thrustZ: 0, velX: 0, velZ: -3 };
+    const events = stepChords(s, swingingNorth, DT, SETTINGS);
+    expect(strums(events).map((e) => (e.type === 'strum' ? ZONES[e.zone]!.chord : ''))).toEqual(['C']);
   });
 
   it('says nothing more while the heading stays in the zone', () => {
@@ -187,11 +197,14 @@ describe('setting off', () => {
     expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
   });
 
-  it('strums at once, however soon, when the new direction is a different zone', () => {
+  it('does not strum over a chord that is still sounding: it holds it and remembers the request', () => {
+    // Before the calm guitarist this strummed at once. See tests/chord-pocket.test.ts for the whole rule.
     const s = createChordState();
     run(s, pushing(SOUTH), 0.3);
     run(s, RESTING, 0.1);
-    expect(strums(stepChords(s, pushing(NORTH), DT, SETTINGS))).toHaveLength(1);
+    const events = stepChords(s, pushing(NORTH), DT, SETTINGS);
+    expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
+    expect(ZONES[s.wanted]!.chord).toBe('E minor');
   });
 });
 

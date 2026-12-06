@@ -103,6 +103,8 @@ export const RESTRUM_GAP = 1.2;
 export const FLIGHT_SPEED = 1.2;
 /** How long a chord counts as still sounding after it is let go, in seconds. The sustain takes about this long to die away. */
 export const RELEASE_TAIL = 2;
+/** A request made by a tap that has since been let go is still played if a beat comes within this many seconds. */
+export const TAP_GRACE = 1.5;
 
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 
@@ -122,14 +124,12 @@ export function compassName(angle: number): string {
 }
 
 export interface ChordSettings {
-  /** A chord must ring at least this many seconds before a mid-flight change. */
+  /** A chord that is still sounding must ring at least this many seconds before it changes. */
   minRing: number;
   /** A new zone must be held this many seconds before a mid-flight change. NEVER_DWELL or more means never. */
   dwell: number;
   /** A border must be crossed by this many degrees before the new zone counts. */
   stickyDeg: number;
-  /** Slide to a new chord on the next beat when the old one is still sounding, instead of strumming over it. Off if left out. */
-  slide?: boolean;
 }
 
 export interface ChordState {
@@ -145,26 +145,28 @@ export interface ChordState {
   angle: number;
   /** When the current chord was strummed. */
   chordAt: number;
-  /** A zone being considered for a mid-flight change, or -1, and how long it has been held. */
+  /** The zone the sprite has been travelling toward, or -1, and for how long. It may be the current zone. */
   candidate: number;
   candidateTime: number;
   /** For each zone, which voicing comes next. */
   nextVoicing: number[];
-  /** A zone waiting for the next beat to be slid to, or -1. */
-  pending: number;
-  /** Until this time the last chord counts as still sounding. */
+  /** The zone the player has asked for and the guitarist has not played yet, or -1. */
+  wanted: number;
+  /** When that request was made. */
+  wantedAt: number;
+  /** True while the current chord is being held, from a held strum or a hold until letting go or settling. */
+  holding: boolean;
+  /** Until this time the last chord counts as still sounding even though it is not held. */
   liveUntil: number;
-  /** The notes sounding now. After a slide these are not the voicing's own notes. */
-  sounding: number[];
 }
 
 export type ChordEvent =
-  /** Strum this voicing now and hold it. */
-  | { type: 'strum'; zone: number; voicing: Voicing }
+  /** Strum this voicing now. If held, keep it sounding until a release. If not, the player has already let go: let it ring out. */
+  | { type: 'strum'; zone: number; voicing: Voicing; held: boolean }
   /** Hold this voicing again without a new strum. */
   | { type: 'hold'; zone: number; voicing: Voicing }
-  /** Slide the sounding notes, one for one, from `from` to `to`, and hold the new chord. No new strum. */
-  | { type: 'slide'; zone: number; voicing: Voicing; from: number[]; to: number[] }
+  /** The hand settles on a new shape: let the sounding chord fade softly. The new chord is strummed on a later beat. */
+  | { type: 'settle' }
   /** Stop holding. The strum rings out. */
   | { type: 'release' };
 
@@ -192,68 +194,58 @@ export function createChordState(): ChordState {
     candidate: -1,
     candidateTime: 0,
     nextVoicing: ZONES.map(() => 0),
-    pending: -1,
+    wanted: -1,
+    wantedAt: -Infinity,
+    holding: false,
     liveUntil: -Infinity,
-    sounding: [],
   };
 }
 
-/**
- * Where each sounding note goes in a slide: to the nearest note of the new chord in its own octave, never
- * below the lowest open string. When up and down are equally near it goes down. Returns a new array.
- */
-export function slideTargets(from: readonly number[], to: readonly number[]): number[] {
-  const classes = new Set(to.map((n) => ((n % 12) + 12) % 12));
-  const lowest = OPEN_STRINGS[0]!;
-  return from.map((note) => {
-    for (let d = 0; d <= 12; d++) {
-      const down = note - d;
-      if (down >= lowest && classes.has(((down % 12) + 12) % 12)) return down;
-      const up = note + d;
-      if (up >= lowest && classes.has(((up % 12) + 12) % 12)) return up;
-    }
-    return note;
-  });
+/** The minimum ring as a usable number. Anything that is not a finite, positive number counts as zero. */
+function ringOf(settings: ChordSettings): number {
+  return Number.isFinite(settings.minRing) && settings.minRing > 0 ? settings.minRing : 0;
 }
 
-function nextVoicing(s: ChordState, zone: number): Voicing {
-  const voicings = ZONES[zone]!.voicings;
-  const index = s.nextVoicing[zone]!;
-  s.nextVoicing[zone] = index + 1;
-  return voicings[index % voicings.length]!;
+/** Is the last chord still sounding: held now, or let go too recently to have died away? */
+function sounding(s: ChordState): boolean {
+  return s.voicing !== null && (s.holding || s.time < s.liveUntil);
+}
+
+function request(s: ChordState, zone: number): void {
+  s.wanted = zone;
+  s.wantedAt = s.time;
 }
 
 function strum(s: ChordState, zone: number, settings: ChordSettings): ChordEvent {
-  const voicing = nextVoicing(s, zone);
+  const voicings = ZONES[zone]!.voicings;
+  const index = s.nextVoicing[zone]!;
+  const voicing = voicings[index % voicings.length]!;
+  s.nextVoicing[zone] = index + 1;
   s.zone = zone;
   s.voicing = voicing;
   s.chordAt = s.time;
-  s.liveUntil = s.time + settings.minRing;
-  s.sounding = [...voicing.notes];
+  s.liveUntil = s.time + ringOf(settings);
+  s.holding = s.moving;
   s.candidate = -1;
-  s.pending = -1;
-  return { type: 'strum', zone, voicing };
+  s.wanted = -1;
+  return { type: 'strum', zone, voicing, held: s.moving };
 }
 
-function slide(s: ChordState, zone: number, settings: ChordSettings): ChordEvent {
-  const voicing = nextVoicing(s, zone);
-  const from = s.sounding;
-  const to = slideTargets(from, voicing.notes);
-  s.zone = zone;
-  s.voicing = voicing;
-  s.chordAt = s.time;
-  s.liveUntil = s.time + settings.minRing;
-  s.sounding = to;
-  s.candidate = -1;
-  s.pending = -1;
-  return { type: 'slide', zone, voicing, from, to };
-}
-
-/** Advances by dt seconds and returns what should happen to the sound this step, usually nothing. */
+/**
+ * Advances by dt seconds and returns what should happen to the sound this step, usually nothing.
+ *
+ * What the player does is a request, and the guitarist answers in their own time:
+ * - every strum lands on a beat;
+ * - a chord that is still sounding gets its minimum ring before it changes. Then, on a beat, the hand
+ *   settles and the old chord fades, and the new chord is strummed on a later beat;
+ * - the latest request is the one played. A request is forgotten if the player has stopped and it is older
+ *   than TAP_GRACE when its beat comes.
+ */
 export function stepChords(s: ChordState, input: ChordInput, dt: number, settings: ChordSettings): ChordEvent[] {
   const events: ChordEvent[] = [];
   s.time += dt;
   const speed = Math.hypot(input.velX, input.velZ);
+  const ring = ringOf(settings);
 
   if (input.steering) {
     // In flight the direction of travel decides. At the moment of setting off it is the direction pushed,
@@ -265,37 +257,60 @@ export function stepChords(s: ChordState, input: ChordInput, dt: number, setting
     if (!s.moving) {
       s.moving = true;
       const zone = zoneOf(angle);
-      s.pending = -1;
-      if (settings.slide === true && s.voicing !== null && zone !== s.zone && s.time < s.liveUntil) {
-        // The old chord is still sounding. Hold it, and slide to the new one when the next beat lands.
-        s.pending = zone;
+      const live = sounding(s);
+      // The same chord, struck a moment ago: there is nothing to ask for.
+      if (live && zone === s.zone && s.time - s.chordAt <= RESTRUM_GAP) s.wanted = -1;
+      else request(s, zone);
+      if (live && s.voicing !== null) {
+        s.holding = true;
         events.push({ type: 'hold', zone: s.zone, voicing: s.voicing });
-      } else if (zone !== s.zone || s.voicing === null || s.time - s.chordAt > RESTRUM_GAP) {
-        events.push(strum(s, zone, settings));
-      } else {
-        events.push({ type: 'hold', zone, voicing: s.voicing });
       }
     } else {
       const off = Math.abs(angleDiff(angle, zoneCentre(s.zone)));
       const zone = off <= ZONE_WIDTH / 2 + (settings.stickyDeg * Math.PI) / 180 ? s.zone : zoneOf(angle);
-      if (zone !== s.zone && speed > FLIGHT_SPEED && settings.dwell < NEVER_DWELL) {
+      if (s.zone >= 0 && speed > FLIGHT_SPEED && settings.dwell < NEVER_DWELL) {
+        // Travelling steadily one way for the dwell time is what counts, whether that is toward a new zone
+        // or back in the direction of the chord that is sounding.
         if (zone !== s.candidate) {
           s.candidate = zone;
           s.candidateTime = 0;
         }
         s.candidateTime += dt;
-        if (s.candidateTime >= settings.dwell && s.time - s.chordAt >= settings.minRing) events.push(strum(s, zone, settings));
+        if (s.candidateTime >= settings.dwell) {
+          if (zone === s.zone) {
+            if (s.wanted !== s.zone) s.wanted = -1; // you came back: a different chord is no longer wanted
+          } else if (s.time - s.chordAt >= ring - 1e-9) {
+            request(s, zone);
+          }
+        }
       } else {
         s.candidate = -1;
       }
     }
-    if (s.pending >= 0 && input.beat !== false) events.push(slide(s, s.pending, settings));
   } else if (s.moving) {
     s.moving = false;
     s.candidate = -1;
-    s.pending = -1;
-    s.liveUntil = Math.max(s.liveUntil, s.time + RELEASE_TAIL);
+    if (s.holding) s.liveUntil = Math.max(s.liveUntil, s.time + RELEASE_TAIL);
+    s.holding = false;
     events.push({ type: 'release' });
+  }
+
+  if (s.wanted >= 0 && input.beat !== false) {
+    if (!s.moving && s.time - s.wantedAt > TAP_GRACE) {
+      s.wanted = -1; // nobody is asking any more
+    } else if (!sounding(s)) {
+      events.push(strum(s, s.wanted, settings));
+    } else if (s.wanted !== s.zone) {
+      if (s.time - s.chordAt >= ring - 1e-9) {
+        // The old chord has had its ring. The hand settles; the strum waits for a later beat.
+        s.holding = false;
+        s.liveUntil = s.time;
+        events.push({ type: 'settle' });
+      }
+    } else {
+      // The same chord again. Setting off only asks for this once the chord is older than RESTRUM_GAP.
+      events.push(strum(s, s.wanted, settings));
+    }
   }
   return events;
 }

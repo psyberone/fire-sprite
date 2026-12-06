@@ -192,6 +192,8 @@ describe('changing chord while the last one still sounds', () => {
     const r = reversed({ ...SETTINGS, minRing: NaN });
     r.until(5, 'north');
     expect(r.chords()).toEqual(['F', 'E minor']);
+    expect(r.of('hold')).toHaveLength(1);       // the old chord was still recognised as sounding
+    expect(r.of('settle')).toHaveLength(1);
   });
 });
 
@@ -259,7 +261,66 @@ describe('changing chord in flight', () => {
   });
 });
 
-describe('a finer grid', () => {
+describe('changing your mind in flight', () => {
+  it('does not change to a zone you left before the ring was up', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(1.5, 'south', true);         // strum F at 1
+    r.until(4.5, 'west', true);          // held long enough by 4, but F has not had its ring
+    r.until(12, 'south', true);
+    expect(r.of('settle')).toEqual([]);
+    expect(r.chords()).toEqual(['F']);
+  });
+
+  it('forgets a waiting request when you turn back and keep going the old way', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(1.5, 'south', true);         // strum F at 1
+    r.until(1.6, null);
+    r.until(2.6, 'north', true);         // asks for E minor
+    expect(ZONES[r.s.wanted]!.chord).toBe('E minor');
+    r.until(12, 'south', true);          // back the old way, without letting go
+    expect(r.s.wanted).toBe(-1);
+    expect(r.of('settle')).toEqual([]);
+    expect(r.chords()).toEqual(['F']);
+  });
+
+  it('still re-strums the same chord when the dwell is shorter than a beat', () => {
+    const r = rig({ ...SETTINGS, dwell: 0.3 });
+    r.until(0.5, null);
+    r.until(1.5, 'south', true);         // strum F at 1
+    r.until(2.6, null);
+    r.until(4, 'south', true);           // asks for F again at 2.6; the beat is at 3
+    expect(r.chords()).toEqual(['F', 'F']);
+    expect(r.of('strum')[1]!.t).toBeCloseTo(3, 9);
+  });
+
+  it('keeps a waiting request through the swing back at setting off', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(1.5, 'south', true);
+    r.until(1.6, null);
+    // pushing north while still drifting south, for less than the dwell
+    const drifting = { steering: true, thrustX: 0, thrustZ: -1, velX: 0, velZ: 5, beat: false };
+    for (let i = 0; i < 120; i++) stepChords(r.s, drifting, DT, SETTINGS);
+    expect(ZONES[r.s.wanted]!.chord).toBe('E minor');
+  });
+});
+
+describe('beatIndex', () => {
+  it('counts beats through the breath', () => {
+    expect(beatIndex(0, 12)).toBe(0);
+    expect(beatIndex(0.5 / 12, 12)).toBe(0);
+    expect(beatIndex(1 / 12, 12)).toBe(1);
+    expect(beatIndex(11.9 / 12, 12)).toBe(11);
+  });
+  it('wraps at the end of the breath', () => {
+    expect(beatIndex(1, 12)).toBe(0);
+  });
+  it('gives 0 for a breath with no beats, or a phase that is not a number', () => {
+    expect(beatIndex(0.5, 0)).toBe(0);
+    expect(beatIndex(NaN, 12)).toBe(0);
+  });
   it('counts half beats when asked for twice as many', () => {
     expect(beatIndex(0.5 / 12, 24)).toBe(1);
     expect(beatIndex(1 / 12, 24)).toBe(2);
