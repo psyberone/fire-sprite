@@ -2,4 +2,5 @@
 export * from './angles.ts';
 export * from './breath.ts';
 export * from './chords.ts';
+export * from './height.ts';
 export * from './movement.ts';
