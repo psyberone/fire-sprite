@@ -78,7 +78,7 @@ recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
 distance, sky brightness, the sprite's three heights, tempo, beats per breath, the sound's levels, and three
-of the chord timings (minimum ring, dwell, sticky border) and the slide length. Not exposed yet: the movement feel (speed,
+of the chord timings (minimum ring, dwell, sticky border) and the strum grid. Not exposed yet: the movement feel (speed,
 thrust, drag, the Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold,
 the wheel's rotation), colours and spark temperatures.
 
@@ -130,7 +130,7 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "slide": 0.5,
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "grid": 1,
   "bed": 0.6, "pad": 0.6
 }
 ```
@@ -180,20 +180,27 @@ and they stay that way. The real guitar described below belongs to the game.
 - In flight the chord changes only after it has rung for 5 seconds and the new zone has been held for
   2.5 seconds, with an 8 degree sticky border.
 - The chord logic ignores the backwards swing at the end of a Catch stop.
-- **Changing chord while the old one still sounds is a slide, on the beat.** If you set off in a new
-  direction while the last chord is still sounding, the old chord is held, and on the next beat the notes
-  that are sounding slide to the new chord. There is no new strum and no string noise. Found by playing:
-  W, S, W, S used to strum each chord over the last, and opposite directions are the two chords on the wheel
-  with no notes in common.
-  - A chord counts as still sounding for its minimum ring after a strum or a slide (5 seconds), and for
-    2 seconds after it is let go.
-  - Each note slides to the nearest note of the new chord in its own octave, never below the lowest open
-    string. From F major 7 to E minor every note moves two semitones or less.
-  - Let go before the beat and the change is dropped. Reverse and come back before the beat and nothing
-    happens. So the chord changes at most once a beat.
-  - Once the old chord has gone quiet, setting off strums as before.
-  - The slide's length is a setting, half a beat by default. At 0 the old behaviour returns.
-  - Changes in flight are unchanged: they still strum after the ring and the dwell.
+- **The guitarist is calm.** What the player does with the keys is a request, and the guitarist answers in
+  their own time. They are not in a hurry to change chords. They look down, get the shape right and place
+  their hand while the last chord rings out. Decided 6 December, after playing: W, S, W, S used to strum
+  each chord over the last, and opposite directions are the two chords on the wheel with no notes in common.
+  - **Every strum lands on a beat**, including the first one after setting off. Most of the time that is a
+    small delay. A tap that is let go before its beat is still played, once, and left to ring.
+  - **A chord that is still sounding gets its minimum ring before it changes** (5 seconds). Nothing happens
+    to the sound until then. Then, on a beat, the hand settles and the old chord fades softly. The new chord
+    is strummed on the next beat.
+  - A chord counts as still sounding while it is held, and for 2 seconds after it is let go.
+  - **The latest request is the one played.** Stop before the time comes and the request is dropped. Turn
+    back and keep going the old way and it is dropped too.
+  - Asking for the same chord again re-strums it on the next beat, as long as it was not struck in the last
+    1.2 seconds.
+  - Once the old chord has gone quiet, a new one is strummed on the next beat with no wait.
+  - Changes in flight follow the same rule: after the ring and the dwell, the hand settles on a beat and the
+    strum comes on the next.
+  - While a change is waiting, the line at the top of the page names the chord that is coming.
+  - The grid is a setting: beats by default, or half or quarter beats.
+  - Tried first and dropped the same day: sliding the sounding notes to the new chord on the beat. A slide
+    is the guitarist reacting to the player. The code is in the history of pull request 4.
 - All chord timing (the 5 second ring, the 2.5 second dwell, the 1.2 second re-strum gap) is measured on
   the simulation's clock, not the sound card's.
 - The feeling to aim for: **you are on the porch, listening to someone play in the living room.**
@@ -229,11 +236,11 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
   been tuned by feel.
 - **Do the toy and the game share code?** The recordings, the name and the trip are settled (see "The toy
   and the game"). Whether the game builds on the toy's tested core or starts fresh is not.
-- **Can the game slide the way the toy does?** The toy bends synthesized notes, so any note can slide,
-  including the open strings. On a real guitar an open string cannot slide and nothing goes below the nut.
-  The game would need slides that were played and recorded, or a different answer to quick reversals.
-- **Should changes in flight slide too?** They still strum. Sliding them on the beat would make one rule for
-  every change of chord.
+- **Which chords belong opposite each other?** Opposite zones share no notes. With the calm guitarist that
+  no longer clashes, but the pairs were never chosen by ear. At the guitar: hold one shape, let it ring,
+  move to the other, and strum. Which pairs are worth having across the wheel?
+- **Is a whole beat too long to wait for the first strum?** At 60 beats per minute the wait is up to a
+  second. The grid slider is there to find out by feel.
 - **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
   (noise removal, "enhance", automatic mastering). Which of those are acceptable under the first rule has
   not been discussed. Raised by Claude, not yet answered.

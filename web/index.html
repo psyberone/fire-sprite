@@ -138,7 +138,7 @@ const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.ge
 let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
 
 /* ---------- state (world units are roughly metres; y is up) ---------- */
-const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, slide: 0.5, bed: 0.6, pad: 0.6 };
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, grid: 1, bed: 0.6, pad: 0.6 };
 const S = Object.assign({}, DEFAULTS);
 const MODES = [
   { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
@@ -309,7 +309,7 @@ function fork(p) {
 let ac = null, master = null, gtrBus = null, padBus = null, bedGain = null, moveGain = null, muted = false, soundFail = false;
 let porchA = null, porchB = null, dryG = null, roomWet = null, verb = null, roomLen = 0, dly = null, dlySend = null, fzPre = null, fzWet = null, fzDry = null;
 const noteBuf = {};
-let padVoices = [], moveVoices = [];
+let padVoices = [], moveVoices = [], shownWanted = -1;
 const chordEl = document.getElementById('chord'), soundBtn = document.getElementById('sound-btn');
 
 function pluckBuffer(midi) {                 // a plucked string by Karplus-Strong, rendered once per pitch
@@ -400,7 +400,8 @@ function showSound() {
   chordEl.textContent = soundFail ? 'Sound could not start in this browser.'
     : !ac ? 'Sound is off. Click anywhere to start it.'
     : muted ? 'Sound muted. Press M to bring it back.'
-    : chords.moving ? chords.voicing.name + ', heading ' + compassName(chords.angle) + '.'
+    : chords.moving ? (chords.voicing ? chords.voicing.name + ', heading ' : 'Heading ') + compassName(chords.angle) + '.'
+      + (chords.wanted >= 0 && chords.wanted !== chords.zone ? ' Next: ' + ZONES[chords.wanted].chord + '.' : '')
     : 'At rest: the open strings, F major 9.' + (chords.voicing ? ' Last chord: ' + chords.voicing.name + '.' : '');
 }
 function toggleMute() { if (!ac) { initAudio(); return; } muted = !muted; applySound(); showSound(); }
@@ -410,7 +411,7 @@ function strum(notes, t0, stagger, gain, dest, track) {
     g.gain.value = gain * (0.75 + 0.25 * rand()); src.connect(g); g.connect(dest);
     src.onended = () => { try { g.disconnect(); } catch (e) {} };
     src.start(t0 + i * stagger + rand() * 0.006);
-    if (track) track.push({ g, src, base: m, i });
+    if (track) track.push(g);
   });
 }
 function padOff(now, tau) {
@@ -419,27 +420,24 @@ function padOff(now, tau) {
 }
 function padOn(notes, now) {                 // stands in for the strings: holds the chord after the pluck has faded
   padOff(now, 0.6);
-  const first = Math.max(0, notes.length - 4);
-  for (let i = first; i < notes.length; i++) {
-    const m = notes[i], f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.05, now, 0.7); g.connect(padBus);
+  for (const m of notes.slice(-4)) {
+    const f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.05, now, 0.7); g.connect(padBus);
     const oscs = [-6, 6].map(c => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(g); o.start(now); return o; });
-    padVoices.push({ g, oscs, i });
+    padVoices.push({ g, oscs });
   }
 }
-function slideTo(to, now) {                  // bend what is already sounding to the new chord: no new strum, no string noise
-  const dur = Math.max(0.03, S.slide * 60 / S.tempo);
-  for (const v of moveVoices) {
-    if (to[v.i] === undefined) continue;
-    try { const r = v.src.playbackRate; r.cancelScheduledValues(now); r.setValueAtTime(r.value, now); r.exponentialRampToValueAtTime(Math.pow(2, (to[v.i] - v.base) / 12), now + dur); } catch (e) {}
-  }
-  for (const v of padVoices) {
-    if (to[v.i] === undefined) continue;
-    const f = 440 * Math.pow(2, (to[v.i] - 69) / 12);
-    for (const o of v.oscs) { const q = o.frequency; q.cancelScheduledValues(now); q.setValueAtTime(q.value, now); q.exponentialRampToValueAtTime(f, now + dur); }
-  }
+function settle(now) {                       // the hand lands on the new shape: what is sounding fades softly, nothing new starts
+  for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.35);
+  moveVoices = [];
+  padOff(now, 0.35);
+}
+function pluckOnly(voicing, now) {           // a tap that was let go before its beat: struck once and left to ring
+  for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
+  moveVoices = [];
+  strum(voicing.notes, now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
 }
 function playChord(voicing, now) {
-  for (const v of moveVoices) v.g.gain.setTargetAtTime(0, now, 0.6);
+  for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
   moveVoices = [];
   strum(voicing.notes, now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
   padOn(voicing.notes, now);
@@ -447,19 +445,23 @@ function playChord(voicing, now) {
 function soundStep(dt, steering, tx, tz) {
   if (!ac || ac.state !== 'running') return;
   const now = ac.currentTime;
+  // The guitarist is calm: what the player does is a request, and every strum lands on a beat. See src/core/chords.
   const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z, beat: beatNow }, dt,
-    { minRing: S.ring, dwell: S.dwell, stickyDeg: S.sticky, slide: S.slide > 0 });
+    { minRing: S.ring, dwell: S.dwell, stickyDeg: S.sticky });
   for (const e of events) {
     if (e.type === 'release') {              // let go: the pluck rings out, the pad releases, the open strings come back
       padOff(now, 0.9); bedGain.gain.setTargetAtTime(1, now, 0.8);
-    } else {                                 // a strum, a slide, or the same chord held again
+    } else if (e.type === 'settle') {        // the old chord has had its ring; the new one comes on a later beat
+      settle(now);
+    } else if (e.type === 'strum' && !e.held) {
+      pluckOnly(e.voicing, now);
+    } else {                                 // a held strum, or the same chord held again without one
       bedGain.gain.setTargetAtTime(0.3, now, 0.8);
-      if (e.type === 'strum') playChord(e.voicing, now);
-      else if (e.type === 'slide') slideTo(e.to, now);
-      else padOn(chords.sounding, now);          // held again: the notes sounding now, which after a slide are not the voicing's own
+      if (e.type === 'strum') playChord(e.voicing, now); else padOn(e.voicing.notes, now);
     }
     showSound();
   }
+  if (chords.wanted !== shownWanted) { shownWanted = chords.wanted; showSound(); }
   // the open strings return at the start of every breath in, rolled across a little over half a beat
   if (breathTick) strum(OPEN_STRINGS, now + 0.02, 60 / S.tempo * (0.11 + rand() * 0.03), 0.34 * S.bed, bedGain);
   if (chords.moving) padBus.gain.setTargetAtTime(S.pad * (0.8 + 0.4 * breath), now, 0.3);
@@ -495,7 +497,7 @@ function step(dt) {
   // the breath: a slow in (two fifths of the cycle) and a longer out; its length is a number of beats at the tempo
   breathTick = stepBreath(breathing, dt, S.tempo, S.breath, breathReset);
   breathReset = false; breath = breathing.level;
-  const bi = beatIndex(breathing.phase, S.breath); beatNow = breathTick || bi !== lastBeat; lastBeat = bi;
+  const bi = beatIndex(breathing.phase, S.breath * Math.max(1, Math.round(S.grid))); beatNow = breathTick || bi !== lastBeat; lastBeat = bi;
   glowB = 1 + (breath - 0.5) * 0.5 * (1 - 0.4 * Math.min(1, speedS));   // deepest at rest, shallower while travelling
   prx = rx; pry = ry; prz = rz;
   rx = pos.x + jx; ry = pos.y + jy + Math.sin(time * 1.1) * 0.05; rz = pos.z + jz;
@@ -755,7 +757,7 @@ const DEFS = [
   ['float', 'Float at', 0.25, 12, 0.25], ['low', 'Dip to (Shift)', 0.25, 12, 0.25], ['high', 'Rise to (Space)', 0.25, 12, 0.25],
   ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
   ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'Minimum ring, seconds', 1, 12, 0.5], ['dwell', 'Dwell before a mid-flight change (8 = never)', 0.5, 8, 0.5],
-  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['slide', 'Slide to a new chord, beats (0 strums instead)', 0, 2, 0.05], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
+  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['grid', 'Strums land on: 1 beats, 2 half beats, 4 quarter beats', 1, 4, 1], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
 ];
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {
