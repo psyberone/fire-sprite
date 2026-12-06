@@ -106,6 +106,16 @@ describe('reversing soon after setting off', () => {
     r.hold(null, 3);
     expect(r.of('slide')).toHaveLength(0);
     expect(chordOf(r.s.zone)).toBe('F');
+    expect(r.s.pending).toBe(-1);
+  });
+
+  it('still slides when the sustain has gone but the strum is inside its minimum ring', () => {
+    const r = rig();
+    r.hold('south', 0.3);
+    r.hold(null, RELEASE_TAIL + 1);      // the sustain has died away; the 5 second ring has not run out
+    r.hold('north', 1.5);
+    expect(r.of('strum')).toHaveLength(1);
+    expect(r.of('slide')).toHaveLength(1);
   });
 
   it('can slide again: a slide restarts the chord clock', () => {
@@ -121,6 +131,10 @@ describe('reversing soon after setting off', () => {
 });
 
 describe('when a slide is not the right answer', () => {
+  it('counts a let-go chord as sounding for 2 seconds', () => {
+    expect(RELEASE_TAIL).toBe(2);
+  });
+
   it('strums as before once the old chord has gone quiet', () => {
     const r = rig();
     r.hold('south', 0.3);

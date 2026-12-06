@@ -101,6 +101,8 @@ export const NEVER_DWELL = 8;
 export const RESTRUM_GAP = 1.2;
 /** Below this speed the direction of travel is not trusted, and no mid-flight change is considered. */
 export const FLIGHT_SPEED = 1.2;
+/** How long a chord counts as still sounding after it is let go, in seconds. The sustain takes about this long to die away. */
+export const RELEASE_TAIL = 2;
 
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const;
 
@@ -126,6 +128,8 @@ export interface ChordSettings {
   dwell: number;
   /** A border must be crossed by this many degrees before the new zone counts. */
   stickyDeg: number;
+  /** Slide to a new chord on the next beat when the old one is still sounding, instead of strumming over it. Off if left out. */
+  slide?: boolean;
 }
 
 export interface ChordState {
@@ -146,6 +150,12 @@ export interface ChordState {
   candidateTime: number;
   /** For each zone, which voicing comes next. */
   nextVoicing: number[];
+  /** A zone waiting for the next beat to be slid to, or -1. */
+  pending: number;
+  /** Until this time the last chord counts as still sounding. */
+  liveUntil: number;
+  /** The notes sounding now. After a slide these are not the voicing's own notes. */
+  sounding: number[];
 }
 
 export type ChordEvent =
@@ -153,6 +163,8 @@ export type ChordEvent =
   | { type: 'strum'; zone: number; voicing: Voicing }
   /** Hold this voicing again without a new strum. */
   | { type: 'hold'; zone: number; voicing: Voicing }
+  /** Slide the sounding notes, one for one, from `from` to `to`, and hold the new chord. No new strum. */
+  | { type: 'slide'; zone: number; voicing: Voicing; from: number[]; to: number[] }
   /** Stop holding. The strum rings out. */
   | { type: 'release' };
 
@@ -165,6 +177,8 @@ export interface ChordInput {
   /** Current velocity in world space. */
   velX: number;
   velZ: number;
+  /** True on the step where a beat lands. Leave it out and every step counts as a beat. */
+  beat?: boolean;
 }
 
 export function createChordState(): ChordState {
@@ -178,19 +192,61 @@ export function createChordState(): ChordState {
     candidate: -1,
     candidateTime: 0,
     nextVoicing: ZONES.map(() => 0),
+    pending: -1,
+    liveUntil: -Infinity,
+    sounding: [],
   };
 }
 
-function strum(s: ChordState, zone: number): ChordEvent {
+/**
+ * Where each sounding note goes in a slide: to the nearest note of the new chord in its own octave, never
+ * below the lowest open string. When up and down are equally near it goes down. Returns a new array.
+ */
+export function slideTargets(from: readonly number[], to: readonly number[]): number[] {
+  const classes = new Set(to.map((n) => ((n % 12) + 12) % 12));
+  const lowest = OPEN_STRINGS[0]!;
+  return from.map((note) => {
+    for (let d = 0; d <= 12; d++) {
+      const down = note - d;
+      if (down >= lowest && classes.has(((down % 12) + 12) % 12)) return down;
+      const up = note + d;
+      if (up >= lowest && classes.has(((up % 12) + 12) % 12)) return up;
+    }
+    return note;
+  });
+}
+
+function nextVoicing(s: ChordState, zone: number): Voicing {
   const voicings = ZONES[zone]!.voicings;
   const index = s.nextVoicing[zone]!;
-  const voicing = voicings[index % voicings.length]!;
   s.nextVoicing[zone] = index + 1;
+  return voicings[index % voicings.length]!;
+}
+
+function strum(s: ChordState, zone: number, settings: ChordSettings): ChordEvent {
+  const voicing = nextVoicing(s, zone);
   s.zone = zone;
   s.voicing = voicing;
   s.chordAt = s.time;
+  s.liveUntil = s.time + settings.minRing;
+  s.sounding = [...voicing.notes];
   s.candidate = -1;
+  s.pending = -1;
   return { type: 'strum', zone, voicing };
+}
+
+function slide(s: ChordState, zone: number, settings: ChordSettings): ChordEvent {
+  const voicing = nextVoicing(s, zone);
+  const from = s.sounding;
+  const to = slideTargets(from, voicing.notes);
+  s.zone = zone;
+  s.voicing = voicing;
+  s.chordAt = s.time;
+  s.liveUntil = s.time + settings.minRing;
+  s.sounding = to;
+  s.candidate = -1;
+  s.pending = -1;
+  return { type: 'slide', zone, voicing, from, to };
 }
 
 /** Advances by dt seconds and returns what should happen to the sound this step, usually nothing. */
@@ -209,8 +265,16 @@ export function stepChords(s: ChordState, input: ChordInput, dt: number, setting
     if (!s.moving) {
       s.moving = true;
       const zone = zoneOf(angle);
-      if (zone !== s.zone || s.voicing === null || s.time - s.chordAt > RESTRUM_GAP) events.push(strum(s, zone));
-      else events.push({ type: 'hold', zone, voicing: s.voicing });
+      s.pending = -1;
+      if (settings.slide === true && s.voicing !== null && zone !== s.zone && s.time < s.liveUntil) {
+        // The old chord is still sounding. Hold it, and slide to the new one when the next beat lands.
+        s.pending = zone;
+        events.push({ type: 'hold', zone: s.zone, voicing: s.voicing });
+      } else if (zone !== s.zone || s.voicing === null || s.time - s.chordAt > RESTRUM_GAP) {
+        events.push(strum(s, zone, settings));
+      } else {
+        events.push({ type: 'hold', zone, voicing: s.voicing });
+      }
     } else {
       const off = Math.abs(angleDiff(angle, zoneCentre(s.zone)));
       const zone = off <= ZONE_WIDTH / 2 + (settings.stickyDeg * Math.PI) / 180 ? s.zone : zoneOf(angle);
@@ -220,14 +284,17 @@ export function stepChords(s: ChordState, input: ChordInput, dt: number, setting
           s.candidateTime = 0;
         }
         s.candidateTime += dt;
-        if (s.candidateTime >= settings.dwell && s.time - s.chordAt >= settings.minRing) events.push(strum(s, zone));
+        if (s.candidateTime >= settings.dwell && s.time - s.chordAt >= settings.minRing) events.push(strum(s, zone, settings));
       } else {
         s.candidate = -1;
       }
     }
+    if (s.pending >= 0 && input.beat !== false) events.push(slide(s, s.pending, settings));
   } else if (s.moving) {
     s.moving = false;
     s.candidate = -1;
+    s.pending = -1;
+    s.liveUntil = Math.max(s.liveUntil, s.time + RELEASE_TAIL);
     events.push({ type: 'release' });
   }
   return events;
