@@ -116,7 +116,7 @@ kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim
 import {
   MOVE, createMoveState, stepMovement,
   ZONES, OPEN_STRINGS, ZONE_OFFSET, ZONE_WIDTH, compassName, createChordState, stepChords,
-  createBreathState, stepBreath,
+  createBreathState, stepBreath, beatIndex,
   FEET, HEIGHTS, resolveHeights, stepHeight,
 } from '../src/core/index.ts';
 
@@ -138,7 +138,7 @@ const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.ge
 let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
 
 /* ---------- state (world units are roughly metres; y is up) ---------- */
-const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, bed: 0.6, pad: 0.6 };
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, slide: 0.5, bed: 0.6, pad: 0.6 };
 const S = Object.assign({}, DEFAULTS);
 const MODES = [
   { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
@@ -157,7 +157,7 @@ let size = 1, speedS = 0, flick = 1;
 let jx = 0, jy = 0, jz = 0, jvx = 0, jvy = 0, jvz = 0;
 let rx = 0, ry = HEIGHTS.float, rz = 0, prx = 0, pry = HEIGHTS.float, prz = 0;
 let emitAcc = 0, popT = 2;
-let breath = 0, glowB = 1, breathTick = false, breathReset = false;
+let breath = 0, glowB = 1, breathTick = false, breathReset = false, beatNow = false, lastBeat = 0;
 const parts = [], MAX_PARTS = 2200, hist = [], wake = new Map();
 const keys = new Set(), pointer = { down: false, x: 0, y: 0 };
 
@@ -410,7 +410,7 @@ function strum(notes, t0, stagger, gain, dest, track) {
     g.gain.value = gain * (0.75 + 0.25 * rand()); src.connect(g); g.connect(dest);
     src.onended = () => { try { g.disconnect(); } catch (e) {} };
     src.start(t0 + i * stagger + rand() * 0.006);
-    if (track) track.push(g);
+    if (track) track.push({ g, src, base: m, i });
   });
 }
 function padOff(now, tau) {
@@ -419,14 +419,27 @@ function padOff(now, tau) {
 }
 function padOn(notes, now) {                 // stands in for the strings: holds the chord after the pluck has faded
   padOff(now, 0.6);
-  for (const m of notes.slice(-4)) {
-    const f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.05, now, 0.7); g.connect(padBus);
+  const first = Math.max(0, notes.length - 4);
+  for (let i = first; i < notes.length; i++) {
+    const m = notes[i], f = 440 * Math.pow(2, (m - 69) / 12), g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.05, now, 0.7); g.connect(padBus);
     const oscs = [-6, 6].map(c => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = c; o.connect(g); o.start(now); return o; });
-    padVoices.push({ g, oscs });
+    padVoices.push({ g, oscs, i });
+  }
+}
+function slideTo(to, now) {                  // bend what is already sounding to the new chord: no new strum, no string noise
+  const dur = Math.max(0.03, S.slide * 60 / S.tempo);
+  for (const v of moveVoices) {
+    if (to[v.i] === undefined) continue;
+    try { const r = v.src.playbackRate; r.cancelScheduledValues(now); r.setValueAtTime(r.value, now); r.exponentialRampToValueAtTime(Math.pow(2, (to[v.i] - v.base) / 12), now + dur); } catch (e) {}
+  }
+  for (const v of padVoices) {
+    if (to[v.i] === undefined) continue;
+    const f = 440 * Math.pow(2, (to[v.i] - 69) / 12);
+    for (const o of v.oscs) { const q = o.frequency; q.cancelScheduledValues(now); q.setValueAtTime(q.value, now); q.exponentialRampToValueAtTime(f, now + dur); }
   }
 }
 function playChord(voicing, now) {
-  for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
+  for (const v of moveVoices) v.g.gain.setTargetAtTime(0, now, 0.6);
   moveVoices = [];
   strum(voicing.notes, now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
   padOn(voicing.notes, now);
@@ -434,14 +447,16 @@ function playChord(voicing, now) {
 function soundStep(dt, steering, tx, tz) {
   if (!ac || ac.state !== 'running') return;
   const now = ac.currentTime;
-  const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z }, dt,
-    { minRing: S.ring, dwell: S.dwell, stickyDeg: S.sticky });
+  const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z, beat: beatNow }, dt,
+    { minRing: S.ring, dwell: S.dwell, stickyDeg: S.sticky, slide: S.slide > 0 });
   for (const e of events) {
     if (e.type === 'release') {              // let go: the pluck rings out, the pad releases, the open strings come back
       padOff(now, 0.9); bedGain.gain.setTargetAtTime(1, now, 0.8);
-    } else {                                 // a strum, or the same chord held again without one
+    } else {                                 // a strum, a slide, or the same chord held again
       bedGain.gain.setTargetAtTime(0.3, now, 0.8);
-      if (e.type === 'strum') playChord(e.voicing, now); else padOn(e.voicing.notes, now);
+      if (e.type === 'strum') playChord(e.voicing, now);
+      else if (e.type === 'slide') slideTo(e.to, now);
+      else padOn(chords.sounding, now);          // held again: the notes sounding now, which after a slide are not the voicing's own
     }
     showSound();
   }
@@ -480,6 +495,7 @@ function step(dt) {
   // the breath: a slow in (two fifths of the cycle) and a longer out; its length is a number of beats at the tempo
   breathTick = stepBreath(breathing, dt, S.tempo, S.breath, breathReset);
   breathReset = false; breath = breathing.level;
+  const bi = beatIndex(breathing.phase, S.breath); beatNow = breathTick || bi !== lastBeat; lastBeat = bi;
   glowB = 1 + (breath - 0.5) * 0.5 * (1 - 0.4 * Math.min(1, speedS));   // deepest at rest, shallower while travelling
   prx = rx; pry = ry; prz = rz;
   rx = pos.x + jx; ry = pos.y + jy + Math.sin(time * 1.1) * 0.05; rz = pos.z + jz;
@@ -739,7 +755,7 @@ const DEFS = [
   ['float', 'Float at', 0.25, 12, 0.25], ['low', 'Dip to (Shift)', 0.25, 12, 0.25], ['high', 'Rise to (Space)', 0.25, 12, 0.25],
   ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
   ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'Minimum ring, seconds', 1, 12, 0.5], ['dwell', 'Dwell before a mid-flight change (8 = never)', 0.5, 8, 0.5],
-  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
+  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['slide', 'Slide to a new chord, beats (0 strums instead)', 0, 2, 0.05], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
 ];
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {

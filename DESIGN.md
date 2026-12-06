@@ -78,7 +78,7 @@ recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
 distance, sky brightness, the sprite's three heights, tempo, beats per breath, the sound's levels, and three
-of the chord timings (minimum ring, dwell, sticky border). Not exposed yet: the movement feel (speed,
+of the chord timings (minimum ring, dwell, sticky border) and the slide length. Not exposed yet: the movement feel (speed,
 thrust, drag, the Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold,
 the wheel's rotation), colours and spark temperatures.
 
@@ -130,7 +130,8 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "bed": 0.6, "pad": 0.6
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "slide": 0.5,
+  "bed": 0.6, "pad": 0.6
 }
 ```
 
@@ -179,6 +180,20 @@ and they stay that way. The real guitar described below belongs to the game.
 - In flight the chord changes only after it has rung for 5 seconds and the new zone has been held for
   2.5 seconds, with an 8 degree sticky border.
 - The chord logic ignores the backwards swing at the end of a Catch stop.
+- **Changing chord while the old one still sounds is a slide, on the beat.** If you set off in a new
+  direction while the last chord is still sounding, the old chord is held, and on the next beat the notes
+  that are sounding slide to the new chord. There is no new strum and no string noise. Found by playing:
+  W, S, W, S used to strum each chord over the last, and opposite directions are the two chords on the wheel
+  with no notes in common.
+  - A chord counts as still sounding for its minimum ring after a strum or a slide (5 seconds), and for
+    2 seconds after it is let go.
+  - Each note slides to the nearest note of the new chord in its own octave, never below the lowest open
+    string. From F major 7 to E minor every note moves two semitones or less.
+  - Let go before the beat and the change is dropped. Reverse and come back before the beat and nothing
+    happens. So the chord changes at most once a beat.
+  - Once the old chord has gone quiet, setting off strums as before.
+  - The slide's length is a setting, half a beat by default. At 0 the old behaviour returns.
+  - Changes in flight are unchanged: they still strum after the ring and the dwell.
 - All chord timing (the 5 second ring, the 2.5 second dwell, the 1.2 second re-strum gap) is measured on
   the simulation's clock, not the sound card's.
 - The feeling to aim for: **you are on the porch, listening to someone play in the living room.**
@@ -214,6 +229,11 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
   been tuned by feel.
 - **Do the toy and the game share code?** The recordings, the name and the trip are settled (see "The toy
   and the game"). Whether the game builds on the toy's tested core or starts fresh is not.
+- **Can the game slide the way the toy does?** The toy bends synthesized notes, so any note can slide,
+  including the open strings. On a real guitar an open string cannot slide and nothing goes below the nut.
+  The game would need slides that were played and recorded, or a different answer to quick reversals.
+- **Should changes in flight slide too?** They still strum. Sliding them on the beat would make one rule for
+  every change of chord.
 - **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
   (noise removal, "enhance", automatic mastering). Which of those are acceptable under the first rule has
   not been discussed. Raised by Claude, not yet answered.
@@ -290,6 +310,8 @@ real title is open. Everything below is about the game.
 - A browser opened from disk cannot give an image to WebGL. Serve the folder.
 - The page caps its frame time, so a slow machine runs the simulation slow. One test failed for that
   reason alone.
+- Arranging the wheel so neighbours share two notes means opposite zones share none. A reversal is the
+  harshest change the wheel can make, and it is also the easiest one to do by accident.
 - Picking the chord from current velocity at the moment of setting off is wrong, because the sprite may
   still be swinging from the last stop. Use the direction being pushed.
 - Software guitars cap retuning at two semitones down per string in at least one product, and FACGCE raises
