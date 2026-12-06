@@ -45,7 +45,7 @@ to the graphics card, so the sky would be missing.
 
 | Path | What is there |
 |---|---|
-| `src/core/` | The rules, as pure TypeScript: movement and Catch, the chord zones, the breath |
+| `src/core/` | The rules, as pure TypeScript: movement and Catch, the chord zones, the breath, the sprite's height |
 | `tests/` | Tests that pin those rules |
 | `web/index.html` | The page: drawing, sound, input and the tuning panel. It calls the core |
 | `web/public/` | The two sky images, served as they are |
@@ -63,6 +63,7 @@ DOM, so the same inputs always give the same result and it can be tested like an
 - `movement.ts` advances the sprite and the camera's follow.
 - `chords.ts` decides which chord sounds and when, and reports that as events. It makes no sound.
 - `breath.ts` is the slow cycle behind the glow and the return of the open chord.
+- `height.ts` turns the three height settings and the rise and dip keys into the sprite's height.
 
 The page owns everything that cannot be pure. Each frame it reads the keyboard, calls the core, turns chord
 events into sound, and draws.
@@ -89,7 +90,7 @@ What is known to be missing:
 
 ## Known limits
 
-- Only movement, chords and breath are in the core. Sparks, wisps, the idle jitter, drawing and sound are
+- Only movement, chords, breath and height are in the core. Sparks, wisps, the idle jitter, drawing and sound are
   still inline in the page and still use `Math.random`, so they are not tested.
 - The page steps the core with the display's frame time, capped at 33 ms. The core gives nearly the same
   result at any step (a test checks 60 against 120 steps a second), but a machine slower than 30 frames a
