@@ -1,18 +1,20 @@
 # Fire Sprite: design record
 
 What has been decided, the values that were tuned by hand, what is still open, and what was set aside.
-Written 5 December 2026, after the first two days of sketching.
+Written 5 December 2026, after the first two days of sketching. Updated 6 December 2026.
 
 ## The idea
 
 You are a fire sprite: a single point throwing sparks, like a sparkler, gentle. The whole point is to move
 and make the sparks dance. Like Flower, but far simpler. No story, only something pretty and peaceful.
 
-Two rules that shape everything:
+Three rules that shape everything:
 
 - **Keep it simple.** Prefer ideas that make the one verb (moving) richer over ideas that add new verbs.
 - **No AI-generated art or audio assets.** Procedural art is fine. Real data is fine. Sound is a real
   instrument played by a person.
+- **Say plainly how it was made.** The ideas and the decisions are Michael's. The code was written by an AI
+  assistant (Claude) in conversation with him. Neither half of that is hidden.
 
 ## Decided
 
@@ -24,13 +26,14 @@ What that showed: the long coast was not the fun part. The fun is the release.
 
 | Value | Setting |
 |---|---|
-| Thrust | 1.3 x top speed per second |
+| Speed scale | 9. The code calls this `maxSpeed`, which is misleading: it is a scale, not a cap |
+| Thrust | 1.3 x the speed scale per second |
 | Drag | 1.1 per second |
+| Cruising speed | About 10.5 units per second at 60 frames a second (thrust over drag, times the scale) |
 | Rest point on release | position + velocity x 0.22 s |
 | Spring to the rest point | stiffness 38, damping 3.2 (underdamped) |
-| Top speed (plain sketch) | 9 units per second |
 
-Measured from the code, releasing at top speed (about 10.6 units per second):
+Measured from the code, releasing at cruising speed:
 
 - The rest point is about 2.3 units ahead.
 - The sprite overshoots it by a little over half that distance, about 1.3 units.
@@ -44,6 +47,28 @@ large enough to see. The tests in `tests/movement.test.ts` pin the real numbers.
 
 A web page, written in TypeScript. Chosen over a game engine because the toy already runs there, sharing it
 is a link, and testing is ordinary tooling. Gamepads work in browsers too.
+
+This is the toy's platform. The game's platform is not decided (see "The game").
+
+### The toy and the game
+
+Decided 6 December. These are two separate things.
+
+- **The toy** is this web page. It is free and it stays a sandbox: a playground to keep for good. Every
+  setting gets exposed for anyone to play with, including the ones that are fixed in the code today, with
+  ranges wide enough to see what happens when everything is turned up to 11. The values tuned by hand stay
+  as the defaults and as the reset.
+- **The game** is a separate, later piece of work. It is on the roadmap and not started. It is meant to be
+  more serious than "here is a thing, pay me money", and it will take time and resources. That is where the
+  investment in graphics, sound and design goes.
+
+Why split them: the game can leave cleanly, and the toy never has to grow up.
+
+Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
+distance, sky brightness, tempo, beats per breath, the sound sketch's levels, and three of the chord
+timings (minimum ring, dwell, sticky border). Not exposed yet: the movement feel (speed, thrust, drag, the
+Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold, the wheel's
+rotation), the sprite's heights, colours and spark temperatures.
 
 ### Camera and controls
 
@@ -163,6 +188,61 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
 - **How does a held chord sustain?** A strummed chord dies in seconds. The sketch uses a plain synth pad as
   a stand-in for strings.
 
+- **The sprite's resting height.** The range is agreed: about 1 ft at the lowest and 5 ft at the highest.
+  Lower than that starts to feel like racing, or like miniatures. Where it rests inside that range is not
+  chosen; about 3 ft has been suggested. The page currently rests at 1.25 units, dips to 0.5 and rises
+  to 2.5.
+- **What do the toy and the game share?** The tested core, the guitar recordings and the title could each
+  be shared or kept for the game. Whatever goes into the toy is given away.
+- **Do the design limits hold in the sandbox?** The 60 beats per minute floor is a rule for our own tuning.
+  Whether a visitor may go below it is not decided.
+
+## The game (parked)
+
+Parked by Michael on 5 December. Nothing here is built. It is written down so it is not lost.
+
+One night, in real time.
+
+- It runs from last light to first light at the pace of a real night.
+- It plays continuously. There is no pausing and no resuming. "If you want to see the sunrise you have to
+  earn it."
+- The campfire is home, and it has a pull that is tied to the light. As the light fades the spark escapes.
+  As dawn approaches the fire pulls the spark back.
+- That needs more of a fixed map than the toy's endless plain. Probably acceptable.
+- It is likely more than a browser game. Steam has been discussed as its home.
+- It is closer to an art piece than to a product.
+
+Sound for it:
+
+- One uninterrupted night of ambience, recorded outside Moab. Two microphones on one sandbagged stand: one
+  near the ground, because that is where the sprite spends most of its time, and one about 5 ft up. Wind
+  covers on both. The equipment can be rented.
+- The sky in the game would be set to the night that was recorded.
+
+## Title
+
+"Fire Sprite" is the working title.
+
+- **"Ember" has the right feel.** It is slow, warm and low, and it evokes the calm this is going for. In the
+  opening the player is, literally, an ember leaving the fire.
+- **The bare word is crowded.** A role-playing game with exactly that title has been on Steam since 2016,
+  there are trademark filings on the word for game software, and several studios and a JavaScript framework
+  use it. Checked 5 December 2026. Which filings are still live was not checked.
+- **Direction one: "Ember" plus a second word.** Floated, none checked for collisions: Ember Hour, Slow
+  Ember, Lone Ember, Ember Drifting, An Ember Outside Moab.
+- **Direction two, Michael's preferred one if it can be done properly: a word or phrase in the local Ute
+  dialect** that an English speaker can say comfortably.
+  - It is asked for, not taken from a dictionary. The approach goes through a tribe's language or cultural
+    program, with something playable to show.
+  - Their time is paid for. The credit is worded the way they want. The spelling and the pronunciation are
+    theirs to settle. A recording of a speaker saying the word, with permission, would fit the rule about
+    real recordings.
+  - It also recognizes whose land the piece is set on. How that is worded is theirs to shape as well.
+  - It is a choice, and it is one they can say no to. If there is resistance, there is no going round it.
+  - Which Ute tribe has the closest tie to the Moab area is a question to ask them, not one to assume.
+  - Suggested and not yet agreed: unease from anyone with standing counts as a no.
+- The repository keeps the name `fire-sprite` whatever the title becomes.
+
 ## Parked ideas
 
 - Light painting: trails that linger, stops as the ink.
@@ -174,7 +254,7 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
 - A second player on the same keyboard.
 - Invisible weather that bends the sparks.
 - Sparkler chemistry: metal salts changing the spark colour.
-- A night that passes, ending at first light.
+- A night that passes, ending at first light. This grew into "The game", above.
 - Drawing the roughly 9,000 naked-eye stars from catalogue data as points.
 
 ## Things learned the hard way

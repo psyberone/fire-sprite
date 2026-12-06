@@ -7,6 +7,9 @@ Status: a working sketch on its way to a real build. The feel, camera, controls,
 The sound logic is decided and plays on placeholder tones until a real guitar is recorded. See `DESIGN.md`
 for every decision and why.
 
+This page is the toy. It is free and it is meant to stay a sandbox. A separate, more serious game is on the
+roadmap and has not been started.
+
 ## Run it
 
 ```
@@ -68,6 +71,20 @@ events into sound, and draws.
 No AI-generated art or audio assets. Visuals are drawn by code at runtime or come from real data (the star
 map). Sound will be a real guitar, recorded by a person.
 
+The ideas and the decisions are Michael's. The code was written by an AI assistant (Claude) in conversation
+with him.
+
+## Review standard
+
+This project is exempt from the Five Gates, the review rubric its author holds his other projects to. It is
+exempt as a project below that standard, and it makes no claim to have passed the gates.
+
+What is known to be missing:
+
+- The tests were written after the code, not before it.
+- Branch coverage and mutation score have not been measured.
+- No independent reviewer has scored any change. Pull requests merge on the author's own review.
+
 ## Known limits
 
 - Only movement, chords and breath are in the core. Sparks, wisps, the idle jitter, drawing and sound are
@@ -84,6 +101,8 @@ map). Sound will be a real guitar, recorded by a person.
 ## Next steps
 
 1. Guitar test session (see `docs/recording-session.md`), then wire recordings in place of the synth.
-2. Move sparks, wisps and jitter into the core behind a seeded random source.
-3. Move the page's script into typed modules, and add a test that drives the page in a browser.
-4. The opening: last light, a campfire dying to embers, one ember lifting off.
+2. Open up the sandbox: expose the settings that are still fixed in the code, starting with the movement
+   feel, and widen the ranges.
+3. Move sparks, wisps and jitter into the core behind a seeded random source.
+4. Move the page's script into typed modules, and add a test that drives the page in a browser.
+5. The opening: last light, a campfire dying to embers, one ember lifting off.
