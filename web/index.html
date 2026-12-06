@@ -68,7 +68,7 @@ kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim
       <button class="chip" id="tune-btn" type="button" aria-expanded="false" aria-controls="panel"><kbd>T</kbd>tune</button>
     </div>
   </header>
-  <p class="chord" id="chord" aria-live="polite">Sound is off. Click anywhere to start the placeholder tones.</p>
+  <p class="chord" id="chord" aria-live="polite">Sound is off. Click anywhere to start it.</p>
   <p class="wake" id="wake">Click anywhere, then press <kbd>W</kbd></p>
   <footer class="bottom">
     <div class="feel">
@@ -301,7 +301,7 @@ function fork(p) {
   }
 }
 
-/* ---------- sound sketch: placeholder plucked tones, not the final guitar ----------
+/* ---------- sound: plucked tones synthesized in the page. This is the toy's sound ----------
    Which chord sounds, and when, is decided by src/core/chords. This section only makes the sound. */
 let ac = null, master = null, gtrBus = null, padBus = null, bedGain = null, moveGain = null, muted = false, soundFail = false;
 let porchA = null, porchB = null, dryG = null, roomWet = null, verb = null, roomLen = 0, dly = null, dlySend = null, fzPre = null, fzWet = null, fzDry = null;
@@ -395,7 +395,7 @@ function applySound() {
 function showSound() {
   const on = !!ac && !muted; soundBtn.setAttribute('aria-pressed', String(on));
   chordEl.textContent = soundFail ? 'Sound could not start in this browser.'
-    : !ac ? 'Sound is off. Click anywhere to start the placeholder tones.'
+    : !ac ? 'Sound is off. Click anywhere to start it.'
     : muted ? 'Sound muted. Press M to bring it back.'
     : chords.moving ? chords.voicing.name + ', heading ' + compassName(chords.angle) + '.'
     : 'At rest: the open strings, F major 9.' + (chords.voicing ? ' Last chord: ' + chords.voicing.name + '.' : '');
@@ -740,7 +740,7 @@ const DEFS = [
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {
   if (key === 'tempo') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Breath'; rows.append(hd); }
-  if (key === 'vol') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Sound sketch (placeholder tones)'; rows.append(hd); }
+  if (key === 'vol') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Sound (synthesized)'; rows.append(hd); }
   const row = document.createElement('div'); row.className = 'row';
   const lab = document.createElement('label'); lab.htmlFor = 's-' + key; lab.textContent = label;
   const o = document.createElement('output'); o.htmlFor = 's-' + key;

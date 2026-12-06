@@ -1,7 +1,11 @@
 # Guitar test session
 
-Planned for after 22 December. The aim is not the final recording. It is to choose the guitar and the
-microphone position by ear, inside the toy, before recording the full set.
+This is early work on the game, not on the toy. The toy keeps its synthesized tones. There is no deadline:
+it happens when the player is free and the right instruments are in hand, which will not be before
+22 December.
+
+The aim is not the final recording. It is to choose the guitar and the microphone position by ear, in a
+private copy of the toy, before recording the full set.
 
 ## Tuning
 

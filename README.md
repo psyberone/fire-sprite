@@ -4,8 +4,12 @@ A small, peaceful toy. You are a fire sprite, a gentle sparkler, drifting over t
 under the real night sky. There is no story and no goal. You move, and the sparks dance.
 
 Status: a working sketch on its way to a real build. The feel, camera, controls, place and sky are decided.
-The sound logic is decided and plays on placeholder tones until a real guitar is recorded. See `DESIGN.md`
-for every decision and why.
+The sound logic is decided and plays on tones synthesized by code. See `DESIGN.md` for every decision and
+why.
+
+This page is the toy. It is free and it is meant to stay a sandbox. A separate, more serious game is on the
+roadmap and has not been started. Real instruments, the recordings and a different title belong to that
+game, not to this page.
 
 ## Run it
 
@@ -47,7 +51,7 @@ to the graphics card, so the sky would be missing.
 | `web/public/` | The two sky images, served as they are |
 | `sketches/flat-toy/` | The first flat sketch, kept because the Catch feel was found there |
 | `tools/convert_starmap.py` | Rebuilds the two sky images from NASA's source file |
-| `docs/recording-session.md` | Plan for the guitar test session |
+| `docs/recording-session.md` | Plan for the guitar test session, which is early work on the game |
 | `DESIGN.md` | Decisions, tuned values, open questions, parked ideas |
 | `CREDITS.md` | Sky credit and what it requires |
 
@@ -66,7 +70,22 @@ events into sound, and draws.
 ## Ethos
 
 No AI-generated art or audio assets. Visuals are drawn by code at runtime or come from real data (the star
-map). Sound will be a real guitar, recorded by a person.
+map). Sound in the toy is synthesized by code. The game will use real instruments, played and recorded by a
+person.
+
+The ideas and the decisions are Michael's. The code was written by an AI assistant (Claude) in conversation
+with him.
+
+## Review standard
+
+This project is exempt from the Five Gates, the review rubric its author holds his other projects to. It is
+exempt as a project below that standard, and it makes no claim to have passed the gates.
+
+What is known to be missing:
+
+- The tests were written after the code, not before it.
+- Branch coverage and mutation score have not been measured.
+- No independent reviewer has scored any change. Pull requests merge on the author's own review.
 
 ## Known limits
 
@@ -77,13 +96,16 @@ map). Sound will be a real guitar, recorded by a person.
   second runs the toy in slow motion. A fixed step with interpolated drawing is a later decision.
 - Nothing tests the page itself. It has been run in a headless Chromium and seen in the claude.ai viewer.
   No other browsers, no phones.
-- The tones are synthesized stand-ins. Judge the behaviour, not the timbre.
+- The tones are synthesized, and that is the toy's sound. Nobody has tuned them as a finished instrument.
 - The lines at the bottom of `index.html` that mention `window.claude` only matter inside the claude.ai
   viewer. They do nothing here.
 
 ## Next steps
 
-1. Guitar test session (see `docs/recording-session.md`), then wire recordings in place of the synth.
+1. Open up the sandbox: expose the settings that are still fixed in the code, starting with the movement
+   feel, and widen the ranges.
 2. Move sparks, wisps and jitter into the core behind a seeded random source.
 3. Move the page's script into typed modules, and add a test that drives the page in a browser.
 4. The opening: last light, a campfire dying to embers, one ember lifting off.
+
+For the game, later and with no deadline: the guitar test session (see `docs/recording-session.md`).

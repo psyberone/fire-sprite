@@ -18,4 +18,4 @@ Cormorant Garamond and IBM Plex Mono, loaded from Google Fonts.
 ## Everything else
 
 All other visuals are drawn by code at runtime. No image files, and no AI-generated art or audio assets.
-The sounds in the current sketch are synthesized placeholders, to be replaced by recordings of a real guitar.
+The sounds in the toy are synthesized by code at runtime. Recordings of real instruments belong to the game.
