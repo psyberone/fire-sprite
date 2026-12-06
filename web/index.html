@@ -111,12 +111,13 @@ kbd{font:500 10px/1 var(--mono);color:var(--gold);border:1px solid var(--ash-dim
 </aside>
 
 <script type="module">
-// The rules (movement, chord zones, breath) live in src/core and are covered by tests/.
+// The rules (movement, chord zones, breath, height) live in src/core and are covered by tests/.
 // This page keeps what cannot be pure: drawing, sound, input and the tuning panel.
 import {
   MOVE, createMoveState, stepMovement,
   ZONES, OPEN_STRINGS, ZONE_OFFSET, ZONE_WIDTH, compassName, createChordState, stepChords,
   createBreathState, stepBreath,
+  FEET, HEIGHTS, resolveHeights, stepHeight,
 } from '../src/core/index.ts';
 
 (() => {
@@ -137,7 +138,7 @@ const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.ge
 let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
 
 /* ---------- state (world units are roughly metres; y is up) ---------- */
-const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, bed: 0.6, pad: 0.6 };
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, dwell: 2.5, sticky: 8, bed: 0.6, pad: 0.6 };
 const S = Object.assign({}, DEFAULTS);
 const MODES = [
   { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
@@ -149,10 +150,12 @@ const MODE_NAMES = ['steer', 'sidestep', 'lead'];
 const maxV = MOVE.maxSpeed;
 const move = createMoveState(), chords = createChordState(), breathing = createBreathState();
 const pos = move.pos, vel = move.vel, focus = move.focus;   // the core owns x and z; height is this page's business
-pos.y = 1.25;
+pos.y = HEIGHTS.float;
+// The three heights are set in feet in the panel; the core works in world units.
+const heights = () => resolveHeights({ low: S.low * FEET, float: S.float * FEET, high: S.high * FEET });
 let size = 1, speedS = 0, flick = 1;
 let jx = 0, jy = 0, jz = 0, jvx = 0, jvy = 0, jvz = 0;
-let rx = 0, ry = 1.25, rz = 0, prx = 0, pry = 1.25, prz = 0;
+let rx = 0, ry = HEIGHTS.float, rz = 0, prx = 0, pry = HEIGHTS.float, prz = 0;
 let emitAcc = 0, popT = 2;
 let breath = 0, glowB = 1, breathTick = false, breathReset = false;
 const parts = [], MAX_PARTS = 2200, hist = [], wake = new Map();
@@ -466,7 +469,7 @@ function step(dt) {
   // Space rises and expands, Shift dips and shrinks
   const up = keys.has('Space'), down = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC');
   size += ((up ? 1.9 : down ? 0.45 : 1) - size) * (1 - Math.exp(-7 * dt));
-  pos.y += ((up ? 2.5 : down ? 0.5 : 1.25) - pos.y) * (1 - Math.exp(-4 * dt));
+  pos.y = stepHeight(pos.y, up, down, dt, heights());   // src/core/height
 
   // Idle jiggle: a damped spring kicked by noise, calmer while travelling
   const jq = S.jitter, jk = 90 * jq * jq, jc = 9 * jq;   // same reach at any speed, only the tempo changes
@@ -733,12 +736,14 @@ const DEFS = [
   ['sparks', 'Sparks', 0.2, 3, 0.05], ['reach', 'Reach', 0.3, 2.5, 0.05], ['linger', 'Linger', 0.4, 3, 0.05],
   ['fall', 'Fall', -1, 3, 0.05], ['glow', 'Glow', 0, 1, 0.02], ['wisps', 'Wisps', 0, 2, 0.05],
   ['scrub', 'Scrub and grit', 0, 2, 0.05], ['jitter', 'Idle jitter speed', 0.3, 1.5, 0.05], ['distance', 'Camera distance', 4, 12, 0.5], ['sky', 'Sky brightness', 0, 2, 0.05],
+  ['float', 'Float at', 0.25, 12, 0.25], ['low', 'Dip to (Shift)', 0.25, 12, 0.25], ['high', 'Rise to (Space)', 0.25, 12, 0.25],
   ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
   ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'Minimum ring, seconds', 1, 12, 0.5], ['dwell', 'Dwell before a mid-flight change (8 = never)', 0.5, 8, 0.5],
   ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
 ];
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {
+  if (key === 'float') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Height, in feet'; rows.append(hd); }
   if (key === 'tempo') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Breath'; rows.append(hd); }
   if (key === 'vol') { const hd = document.createElement('div'); hd.className = 'row head'; hd.textContent = 'Sound (synthesized)'; rows.append(hd); }
   const row = document.createElement('div'); row.className = 'row';
@@ -788,6 +793,7 @@ addEventListener('resize', resize);
 function start(data) {
   if (data && data.S) for (const k in DEFAULTS) if (typeof data.S[k] === 'number') S[k] = data.S[k];
   S.tempo = Math.max(60, S.tempo);     // 60 is the floor, even if an older session saved something slower
+  pos.y = ry = pry = heights().float;  // begin at the float height that is set
   initSky(); resize(); syncInputs(); setMode(data && Number.isInteger(data.mode) ? clamp(data.mode, 0, MODES.length - 1) : 2);
   setAwake(document.hasFocus());
   last = performance.now(); requestAnimationFrame(frame);

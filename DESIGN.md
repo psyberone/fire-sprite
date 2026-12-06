@@ -77,10 +77,10 @@ The toy is the inspiration and the playground. A private copy of it is still the
 recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
-distance, sky brightness, tempo, beats per breath, the sound sketch's levels, and three of the chord
-timings (minimum ring, dwell, sticky border). Not exposed yet: the movement feel (speed, thrust, drag, the
-Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold, the wheel's
-rotation), the sprite's heights, colours and spark temperatures.
+distance, sky brightness, the sprite's three heights, tempo, beats per breath, the sound's levels, and three
+of the chord timings (minimum ring, dwell, sticky border). Not exposed yet: the movement feel (speed,
+thrust, drag, the Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold,
+the wheel's rotation), colours and spark temperatures.
 
 ### Camera and controls
 
@@ -129,6 +129,7 @@ rotation), the sprite's heights, colours and spark temperatures.
   "controls": "Lead",
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
+  "low": 1, "float": 3, "high": 5,
   "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "bed": 0.6, "pad": 0.6
 }
 ```
@@ -139,6 +140,10 @@ Three of these are design choices, not only looks:
   still exists and never triggers at this setting.
 - `sky: 1.35` makes the sky a co-star. At lower values the toy is about the sprite alone.
 - `distance: 4.5` brings the camera close and almost level with the sprite.
+
+`low`, `float` and `high` are the sprite's heights in feet: where Shift dips to, where it floats, and where
+Space rises to. The 1 ft to 5 ft range is Michael's. The float height of 3 ft is a suggestion that has not
+been tuned by feel yet. Before 6 December these were fixed in the code at about 1.6 ft, 4.1 ft and 8.2 ft.
 
 ### Breath
 
@@ -203,10 +208,10 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
 - **Camera height.** The chosen distance puts the camera nearly level with the sprite.
 - **How does a held chord sustain?** A strummed chord dies in seconds. The sketch uses a plain synth pad as
   a stand-in for strings.
-- **The sprite's resting height.** The range is agreed: about 1 ft at the lowest and 5 ft at the highest.
-  Lower than that starts to feel like racing, or like miniatures. Where it rests inside that range is not
-  chosen; about 3 ft has been suggested. The page currently rests at 1.25 units, dips to 0.5 and rises
-  to 2.5.
+- **The sprite's float height.** The three heights are sliders now, each from a quarter of a foot to 12 ft.
+  The range for our own tuning is agreed: about 1 ft at the lowest and 5 ft at the highest. Lower than that
+  starts to feel like racing, or like miniatures. The float default of 3 ft is provisional until it has
+  been tuned by feel.
 - **Do the toy and the game share code?** The recordings, the name and the trip are settled (see "The toy
   and the game"). Whether the game builds on the toy's tested core or starts fresh is not.
 - **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
