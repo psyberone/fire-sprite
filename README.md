@@ -61,8 +61,8 @@ The core is a set of pure functions of state, input and a time step. It has no c
 DOM, so the same inputs always give the same result and it can be tested like any other code.
 
 - `movement.ts` advances the sprite and the camera's follow.
-- `chords.ts` decides which chord sounds and when, and reports that as events. It makes no sound. Every
-  strum lands on a beat, and a chord that is still sounding gets its full ring before it changes.
+- `chords.ts` decides which chord sounds and when, and reports that as events. It makes no sound. The
+  guitarist counts in three and only changes anything on a 1: the hand moves to a new shape, or it strums.
 - `breath.ts` is the slow cycle behind the glow and the return of the open chord.
 - `height.ts` turns the three height settings and the rise and dip keys into the sprite's height.
 
