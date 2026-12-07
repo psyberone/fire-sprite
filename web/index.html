@@ -138,7 +138,7 @@ const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.ge
 let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
 
 /* ---------- state (world units are roughly metres; y is up) ---------- */
-const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, sticky: 8, bar: 3, bed: 0.6, pad: 0.6 };
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, sticky: 8, bar: 3, ghost: 0.06, bed: 0.6, pad: 0.6 };
 const S = Object.assign({}, DEFAULTS);
 const MODES = [
   { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
@@ -432,7 +432,7 @@ function placeHand(voicing, now) {           // the hand lands on the new shape:
   lp.type = 'lowpass'; lp.frequency.value = 700;
   g.gain.setValueAtTime(1, now); g.gain.setTargetAtTime(0, now + eighth * 0.5, eighth * 0.12);
   g.connect(lp); lp.connect(moveGain);
-  strum(voicing.notes, now + 0.01, 0.012, 0.16, g);
+  if (S.ghost > 0) strum(voicing.notes, now + 0.01, 0.012, S.ghost, g);
   setTimeout(() => { try { g.disconnect(); lp.disconnect(); } catch (e) {} }, 3000);
 }
 function pluckOnly(voicing, now) {           // a tap that was let go before its beat: struck once and left to ring
@@ -446,11 +446,11 @@ function playChord(voicing, now) {
   strum(voicing.notes, now + 0.01, 60 / S.tempo * (0.03 + rand() * 0.025), 0.5, moveGain, moveVoices);
   padOn(voicing.notes, now);
 }
-function soundStep(dt, steering, tx, tz) {
+function soundStep(dt, steering, tx, tz, strumHeld) {
   if (!ac || ac.state !== 'running') return;
   const now = ac.currentTime;
   // The guitarist counts 1-2-3 and only changes anything on a 1. See src/core/chords.
-  const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z, beat: beatNow, strumKey }, dt,
+  const events = stepChords(chords, { steering, thrustX: tx, thrustZ: tz, velX: vel.x, velZ: vel.z, beat: beatNow, strumKey, strumHeld }, dt,
     { stickyDeg: S.sticky, ring: S.ring });
   strumKey = false;
   for (const e of events) {
@@ -543,7 +543,8 @@ function step(dt) {
       const l = Math.min(p.life, 0.35 + rand() * 0.5); p.max = l / 0.6; p.life = l;
     } else if (p.crk && p.life < p.max * 0.4) { p.crk = false; fork(p); }
   }
-  soundStep(dt, steering, tx, tz);
+  // W and S ask for strums; held, they strum again on every 1. In Sidestep, A and D do too.
+  soundStep(dt, steering, tx, tz, fwd !== 0 || (mode === 1 && side !== 0));
 }
 
 /* ---------- drawing ---------- */
@@ -764,7 +765,7 @@ const DEFS = [
   ['float', 'Float at', 0.25, 12, 0.25], ['low', 'Dip to (Shift)', 0.25, 12, 0.25], ['high', 'Rise to (Space)', 0.25, 12, 0.25],
   ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
   ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'A strum rings for, seconds', 0, 12, 0.5],
-  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bar', 'Beats in a bar (things change on the 1)', 1, 4, 1], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
+  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bar', 'Beats in a bar (things change on the 1)', 1, 4, 1], ['ghost', 'Muted note as the hand moves', 0, 0.3, 0.01], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
 ];
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {

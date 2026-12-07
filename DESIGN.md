@@ -78,7 +78,8 @@ recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
 distance, sky brightness, the sprite's three heights, tempo, beats per breath, the sound's levels, and three
-of the chord settings (how long a strum rings, the sticky border, the beats in a bar). Not exposed yet: the movement feel (speed,
+of the chord settings (how long a strum rings, the sticky border, the beats in a bar, the level of the
+muted note). Not exposed yet: the movement feel (speed,
 thrust, drag, the Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold,
 the wheel's rotation), colours and spark temperatures.
 
@@ -130,7 +131,7 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3,
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "ghost": 0.06,
   "bed": 0.6, "pad": 0.6
 }
 ```
@@ -191,8 +192,13 @@ and they stay that way. The real guitar described below belongs to the game.
     strum on the next.
   - **With nothing ringing there is nothing to protect**, so the hand moves and strums on the same 1.
   - **Who asks for a strum.** The first movement from rest, with any key. After that, W or S in Lead and
-    Steer, where A and D mostly turn you. In Sidestep all four keys ask. One press, one strum. A press is
-    remembered until it is played.
+    Steer, where A and D mostly turn you. In Sidestep all four keys ask. A press is remembered until it is
+    played.
+  - **Holding a strum key keeps the guitarist strumming.** While W or S is down (any of the four in
+    Sidestep), the chord is strummed again on every 1, walking through that zone's voicings. Holding forward
+    is playing the chords of the zone you are in. Let the key go and the strumming stops, even if you are
+    still travelling.
+  - The muted note as the hand moves is very quiet, and its level is a setting.
   - A chord counts as still ringing while it is held, for 5 seconds after a strum, and for 2 seconds after
     it is let go.
   - Strumming the same shape again takes that zone's next voicing.
