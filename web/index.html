@@ -138,7 +138,7 @@ const sctx = sky.getContext('2d'), lctx = live.getContext('2d'), bctx = bloom.ge
 let W = 0, H = 0, dpr = 1, F = 600, cx = 0, cy = 0, horizon = 0, skyGrad = null;
 
 /* ---------- state (world units are roughly metres; y is up) ---------- */
-const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, sticky: 8, bar: 3, again: 4, ghost: 0.06, bed: 0.6, pad: 0.6 };
+const DEFAULTS = { sparks: 1.05, reach: 1.8, linger: 1, fall: -0.6, glow: 0.8, wisps: 1, scrub: 0.5, jitter: 0.7, distance: 4.5, sky: 1.35, low: 1, float: 3, high: 5, tempo: 60, breath: 12, vol: 0.4, porch: 0.6, delay: 0.2, fuzz: 0.15, room: 1.2, ring: 5, sticky: 8, bar: 3, again: 4, ghost: 0.06, muffle: 350, bed: 0.6, pad: 0.6 };
 const S = Object.assign({}, DEFAULTS);
 const MODES = [
   { name: 'Steer',    note: 'W to go, A and D to turn. The camera rides behind you, like a racing game.' },
@@ -427,13 +427,17 @@ function padOn(notes, now) {                 // stands in for the strings: holds
     padVoices.push({ g, oscs });
   }
 }
-function placeHand(voicing, now) {           // the hand lands on the new shape: a quiet, muted eighth note of it, behind the chord that rings on
-  const eighth = 30 / S.tempo, g = ac.createGain(), lp = ac.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 700;
-  g.gain.setValueAtTime(1, now); g.gain.setTargetAtTime(0, now + eighth * 0.5, eighth * 0.12);
-  g.connect(lp); lp.connect(dryG); lp.connect(verb);   // straight to the room, not through the delay: it is heard once
-  if (S.ghost > 0) strum(voicing.notes, now + 0.01, 0.012, S.ghost, g);
-  setTimeout(() => { try { g.disconnect(); lp.disconnect(); } catch (e) {} }, 3000);
+function placeHand(voicing, now) {           // the hand lands on the new shape: a quiet, muffled eighth note of it, behind the chord that rings on
+  if (!(S.ghost > 0)) return;
+  const eighth = 30 / S.tempo, g = ac.createGain(), lpA = ac.createBiquadFilter(), lpB = ac.createBiquadFilter();
+  // muffled, not just quiet: two low-pass filters in a row take the brightness off, and the note fades in
+  // over a few hundredths of a second so the pick is not heard
+  lpA.type = lpB.type = 'lowpass'; lpA.frequency.value = lpB.frequency.value = S.muffle; lpA.Q.value = lpB.Q.value = 0.5;
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(1, now + 0.04);
+  g.gain.setTargetAtTime(0, now + eighth * 0.5, eighth * 0.12);
+  g.connect(lpA); lpA.connect(lpB); lpB.connect(dryG); lpB.connect(verb);   // straight to the room, not through the delay: it is heard once
+  strum(voicing.notes, now + 0.01, 0.012, S.ghost, g);
+  setTimeout(() => { try { g.disconnect(); lpA.disconnect(); lpB.disconnect(); } catch (e) {} }, 3000);
 }
 function pluckOnly(voicing, now) {           // a tap that was let go before its beat: struck once and left to ring
   for (const g of moveVoices) g.gain.setTargetAtTime(0, now, 0.6);
@@ -765,7 +769,7 @@ const DEFS = [
   ['float', 'Float at', 0.25, 12, 0.25], ['low', 'Dip to (Shift)', 0.25, 12, 0.25], ['high', 'Rise to (Space)', 0.25, 12, 0.25],
   ['tempo', 'Tempo, beats per minute', 60, 72, 1], ['breath', 'Beats per breath', 6, 14, 1],
   ['vol', 'Volume', 0, 1, 0.02], ['porch', 'Porch: 0 in the room, 1 out on the porch', 0, 1, 0.02], ['delay', 'Delay', 0, 0.6, 0.02], ['fuzz', 'Fuzz on the open chord', 0, 1, 0.02], ['room', 'Room length, seconds', 0.4, 3.6, 0.1], ['ring', 'A strum rings for, seconds', 0, 12, 0.5],
-  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bar', 'Beats in a bar (things change on the 1)', 1, 4, 1], ['again', 'Key held: strum again every N bars', 1, 8, 1], ['ghost', 'Muted note as the hand moves', 0, 0.3, 0.01], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
+  ['sticky', 'Sticky border, degrees', 0, 20, 1], ['bar', 'Beats in a bar (things change on the 1)', 1, 4, 1], ['again', 'Key held: strum again every N bars', 1, 8, 1], ['ghost', 'Muted note as the hand moves', 0, 0.3, 0.01], ['muffle', 'Muted note: muffled (low) to bright (high), Hz', 120, 1500, 10], ['bed', 'Open-chord bed', 0, 1, 0.02], ['pad', 'Sustain layer', 0, 1, 0.02]
 ];
 const rows = document.getElementById('rows'), inputs = {};
 for (const [key, label, min, max, stepv] of DEFS) {

@@ -131,7 +131,7 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "again": 4, "ghost": 0.06,
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "again": 4, "ghost": 0.06, "muffle": 350,
   "bed": 0.6, "pad": 0.6
 }
 ```
@@ -200,8 +200,9 @@ and they stay that way. The real guitar described below belongs to the game.
     you are in. The number of bars is a setting. A new chord after the hand moves does not wait those bars,
     and neither does a fresh press. Let the key go and the strumming stops, even if you are still
     travelling.
-  - The muted note as the hand moves is very quiet, and its level is a setting. It goes to the room but not
-    through the delay, so it is heard once. With the echo on it, it read as several notes.
+  - The muted note as the hand moves is very quiet and muffled: the brightness is filtered off and it
+    fades in so the pick is not heard. Its level and how muffled it is are settings. It goes to the room
+    but not through the delay, so it is heard once. With the echo on it, it read as several notes.
   - A chord counts as still ringing while it is held, for 5 seconds after a strum, and for 2 seconds after
     it is let go.
   - Strumming the same shape again takes that zone's next voicing.
