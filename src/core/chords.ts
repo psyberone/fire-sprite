@@ -122,6 +122,11 @@ export interface ChordSettings {
   stickyDeg: number;
   /** How many seconds a strum counts as still ringing. Anything that is not a finite, positive number is zero. */
   ring: number;
+  /**
+   * While a strum key is held, strum again on every this-many-th 1 after the last strum, leaving the bars
+   * between quiet. Left out, or not a whole number of at least 1, it is every 1.
+   */
+  restrumEvery?: number;
 }
 
 export interface ChordState {
@@ -153,6 +158,8 @@ export interface ChordState {
   liveUntil: number;
   /** For each zone, which voicing comes next. */
   nextVoicing: number[];
+  /** How many 1s have passed since the last strum. */
+  onesSinceStrum: number;
 }
 
 export type ChordEvent =
@@ -198,6 +205,7 @@ export function createChordState(): ChordState {
     holding: false,
     liveUntil: -Infinity,
     nextVoicing: ZONES.map(() => 0),
+    onesSinceStrum: 0,
   };
 }
 
@@ -235,6 +243,7 @@ function strum(s: ChordState, settings: ChordSettings): ChordEvent {
   s.liveUntil = s.time + ringOf(settings);
   s.holding = s.moving;
   s.wantStrum = false;
+  s.onesSinceStrum = 0;
   return { type: 'strum', zone: s.zone, voicing: s.shape, held: s.moving };
 }
 
@@ -248,7 +257,8 @@ function strum(s: ChordState, settings: ChordSettings): ChordEvent {
  * - otherwise, if a strum has been asked for, the guitarist strums the shape under the hand.
  *
  * A strum is asked for by the first movement from rest and by a strum key. It is remembered until played.
- * While a strum key is held down, a strum is due on every 1.
+ * While a strum key is held down, a strum is also due every few bars (a setting), and at once for a shape
+ * that has not been strummed yet.
  */
 export function stepChords(s: ChordState, input: ChordInput, dt: number, settings: ChordSettings): ChordEvent[] {
   const events: ChordEvent[] = [];
@@ -285,8 +295,12 @@ export function stepChords(s: ChordState, input: ChordInput, dt: number, setting
   }
 
   if (input.beat !== false && s.target >= 0) {
-    // A strum is due if one was asked for, or if a strum key is being held down while travelling.
-    const due = s.wantStrum || (input.steering && input.strumHeld === true);
+    s.onesSinceStrum++;
+    // A strum is due if one was asked for. While a strum key is held down it is also due when the shape under
+    // the hand has not been strummed yet, and otherwise once enough bars have passed since the last strum.
+    const every = Number.isFinite(settings.restrumEvery) && settings.restrumEvery! >= 1 ? Math.floor(settings.restrumEvery!) : 1;
+    const held = input.steering && input.strumHeld === true;
+    const due = s.wantStrum || (held && (!s.shapeStruck || s.onesSinceStrum >= every));
     if (s.target !== s.zone && (s.moving || s.wantStrum)) {
       const wasRinging = ringing(s);
       const shape = place(s, s.target);
