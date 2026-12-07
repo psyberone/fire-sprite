@@ -28,9 +28,10 @@ function rig(settings: ChordSettings = SETTINGS, beats: 'downbeats' | 'never' | 
   let steps = 0;
   /**
    * Push a direction (or nothing) until time t. `key` marks a strum key going down on the first step.
+   * `held` means a strum key is down the whole time.
    * `flying` means the sprite is also travelling that way at speed; a number sets the velocity heading instead.
    */
-  const until = (t: number, push: Push, opts: { key?: boolean; flying?: boolean; drift?: Exclude<Push, null> } = {}) => {
+  const until = (t: number, push: Push, opts: { key?: boolean; held?: boolean; flying?: boolean; drift?: Exclude<Push, null> } = {}) => {
     let first = true;
     while (steps * DT < t - 1e-9) {
       steps++;
@@ -48,6 +49,7 @@ function rig(settings: ChordSettings = SETTINGS, beats: 'downbeats' | 'never' | 
           velZ: Math.cos(va) * v,
           beat,
           strumKey: first && opts.key === true,
+          strumHeld: opts.held,
         },
         DT,
         settings,
@@ -156,7 +158,7 @@ describe('changing direction while a chord is ringing', () => {
     expect(r.strums()).toEqual([[3, 'F'], [12, 'C']]);
   });
 
-  it('gives one strum for one press, however long the key is held', () => {
+  it('gives one strum for one press when no strum key is held down, however long you travel', () => {
     const r = rig();
     r.until(0.5, null);
     r.until(30, 'south', { flying: true });
@@ -222,6 +224,42 @@ describe('changing direction while a chord is ringing', () => {
     for (const n of times.values()) expect(n).toBe(1);
     expect(r.of('strum').length).toBeGreaterThanOrEqual(2);
     expect(r.of('place').length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('holding a strum key down', () => {
+  it('strums again on every 1, walking through the voicings of the zone', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(13, 'south', { flying: true, held: true });
+    expect(r.strums()).toEqual([[3, 'F'], [6, 'F'], [9, 'F'], [12, 'F']]);
+    expect(r.of('strum').map((l) => l.e.voicing.name)).toEqual(['F major 7', 'F add 9', 'F', 'F major 7']);
+    expect(r.of('place')).toEqual([]);
+  });
+
+  it('still moves the hand first when you turn: a placing on one 1, then strums from the next', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(3.5, 'south', { flying: true, held: true });
+    r.until(13, 'west', { flying: true, held: true });
+    expect(r.places()).toEqual([[6, 'C']]);
+    expect(r.strums()).toEqual([[3, 'F'], [9, 'C'], [12, 'C']]);
+  });
+
+  it('stops re-strumming as soon as the strum key is let go, even if you keep travelling', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(7, 'south', { flying: true, held: true });
+    r.until(20, 'south', { flying: true });
+    expect(r.strums()).toEqual([[3, 'F'], [6, 'F']]);
+  });
+
+  it('does nothing at rest, whatever the caller says about held keys', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(3.5, 'south', { held: true });
+    r.until(20, null, { held: true });
+    expect(r.strums()).toEqual([[3, 'F']]);
   });
 });
 
