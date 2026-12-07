@@ -254,6 +254,39 @@ describe('holding a strum key down', () => {
     expect(r.strums()).toEqual([[3, 'F'], [6, 'F']]);
   });
 
+  it('leaves bars of quiet between held strums when asked: let it decay, breathe, strum', () => {
+    const r = rig({ ...SETTINGS, restrumEvery: 4 });
+    r.until(0.5, null);
+    r.until(30, 'south', { flying: true, held: true });
+    expect(r.strums()).toEqual([[3, 'F'], [15, 'F'], [27, 'F']]);
+  });
+
+  it('does not make a new chord wait those bars: after the hand moves, the strum comes on the next 1', () => {
+    const r = rig({ ...SETTINGS, restrumEvery: 4 });
+    r.until(0.5, null);
+    r.until(3.5, 'south', { flying: true, held: true });
+    r.until(25, 'west', { flying: true, held: true });
+    expect(r.places()).toEqual([[6, 'C']]);
+    expect(r.strums()).toEqual([[3, 'F'], [9, 'C'], [21, 'C']]);
+  });
+
+  it('does not make a fresh press wait either, and counts the quiet bars from that strum', () => {
+    const r = rig({ ...SETTINGS, restrumEvery: 4 });
+    r.until(0.5, null);
+    r.until(4, 'south', { flying: true, held: true });
+    r.until(20, 'south', { flying: true, held: true, key: true });
+    expect(r.strums()).toEqual([[3, 'F'], [6, 'F'], [18, 'F']]);
+  });
+
+  it('treats a bar count that is zero or not a number as every bar', () => {
+    for (const restrumEvery of [0, -2, NaN]) {
+      const r = rig({ ...SETTINGS, restrumEvery });
+      r.until(0.5, null);
+      r.until(10, 'south', { flying: true, held: true });
+      expect(r.strums()).toEqual([[3, 'F'], [6, 'F'], [9, 'F']]);
+    }
+  });
+
   it('does nothing at rest, whatever the caller says about held keys', () => {
     const r = rig();
     r.until(0.5, null);
