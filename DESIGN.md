@@ -30,6 +30,7 @@ What that showed: the long coast was not the fun part. The fun is the release.
 | Thrust | 1.3 x the speed scale per second |
 | Drag | 1.1 per second |
 | Cruising speed | About 10.5 units per second at 60 frames a second (thrust over drag, times the scale) |
+| Speed limit | 1.6 x the speed scale, 14.4 units per second. Ordinary play peaks at about 13.5, in the lunge of a stop |
 | Rest point on release | position + velocity x 0.22 s |
 | Spring to the rest point | stiffness 38, damping 3.2 (underdamped) |
 
@@ -345,6 +346,10 @@ real title is open. Everything below is about the game.
 - A browser opened from disk cannot give an image to WebGL. Serve the folder.
 - The page caps its frame time, so a slow machine runs the simulation slow. One test failed for that
   reason alone.
+- The Catch gives the sprite a short forward lunge when you let go. Set off again before the lunge is over
+  and the extra speed is kept. Tap four or more times a second and it compounds without end: the sprite
+  left at millions of units a second. Found on 6 December by clicking fast on the sky. A speed limit just
+  above the fastest ordinary lunge stops it and changes nothing else.
 - Arranging the wheel so neighbours share two notes means opposite zones share none. A reversal is the
   harshest change the wheel can make, and it is also the easiest one to do by accident.
 - Picking the chord from current velocity at the moment of setting off is wrong, because the sprite may
