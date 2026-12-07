@@ -280,6 +280,16 @@ describe('at rest', () => {
     expect(r.of('release')).toHaveLength(1);
   });
 
+  it('leaves the hand where it is if you stop before the 1, having asked for nothing', () => {
+    const r = rig();
+    r.until(0.5, null);
+    r.until(3.5, 'south', { flying: true }); // strum F at 3
+    r.until(5, 'west', { flying: true }); // heading for C, no strum key
+    r.until(12, null); // stopped before the 1 at 6
+    expect(r.of('place')).toEqual([]);
+    expect(ZONES[r.s.zone]!.chord).toBe('F');
+  });
+
   it('ignores a strum key when no direction is pushed', () => {
     const r = rig();
     r.until(0.5, null);

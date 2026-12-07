@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NEVER_DWELL,
   OPEN_STRINGS,
   TAU,
   ZONES,
@@ -17,7 +16,7 @@ import type { ChordEvent, ChordInput, ChordSettings, ChordState } from '../src/c
 
 const DT = 1 / 120;
 const DEG = Math.PI / 180;
-const SETTINGS: ChordSettings = { minRing: 5, dwell: 2.5, stickyDeg: 8 };
+const SETTINGS: ChordSettings = { stickyDeg: 8, ring: 5 };
 const FAST = 9;
 
 /** Angles run from south toward west. */
@@ -143,68 +142,51 @@ describe('the harmony', () => {
   });
 });
 
+// These tests give no beat information, so every step counts as a 1 and nothing waits.
+// The timing rules (things only change on a 1) are in tests/chord-waltz.test.ts.
+
 describe('setting off', () => {
   it('strums the chord for the direction pushed', () => {
     const s = createChordState();
     const events = stepChords(s, pushing(NORTH), DT, SETTINGS);
     expect(events).toEqual([{ type: 'strum', zone: 3, voicing: ZONES[3]!.voicings[0], held: true }]);
     expect(s.moving).toBe(true);
+    expect(s.soundingZone).toBe(3);
   });
 
   it('uses the direction pushed, not leftover swing from the last stop', () => {
     // Regression: after a Catch the sprite is still swinging south-north when the player pushes west.
-    // The chord asked for must be the one for west. (F is still sounding, so it is held and C waits its turn.)
-    const s = createChordState();
-    run(s, pushing(SOUTH), 1);
-    run(s, RESTING, 1.6);
-    const swingingNorth: ChordInput = { steering: true, thrustX: 1, thrustZ: 0, velX: 0, velZ: -3 };
-    const events = stepChords(s, swingingNorth, DT, SETTINGS);
-    expect(ZONES[s.wanted]!.chord).toBe('C');
-    expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
-    const later = run(s, swingingNorth, 4);
-    expect(strums(later).map((e) => (e.type === 'strum' ? ZONES[e.zone]!.chord : ''))).toEqual(['C']);
-  });
-
-  it('uses the direction pushed, not leftover swing, when setting off from quiet', () => {
     const s = createChordState();
     const swingingNorth: ChordInput = { steering: true, thrustX: 1, thrustZ: 0, velX: 0, velZ: -3 };
     const events = stepChords(s, swingingNorth, DT, SETTINGS);
     expect(strums(events).map((e) => (e.type === 'strum' ? ZONES[e.zone]!.chord : ''))).toEqual(['C']);
+    // and it goes on using the push while the drift is still against it
+    expect(run(s, swingingNorth, 1)).toEqual([]);
+    expect(ZONES[s.zone]!.chord).toBe('C');
   });
 
   it('says nothing more while the heading stays in the zone', () => {
     const s = createChordState();
-    const events = run(s, pushing(SOUTH), 20);
-    expect(events).toHaveLength(1);
+    stepChords(s, pushing(SOUTH), DT, SETTINGS);
+    expect(run(s, pushing(SOUTH), 20)).toEqual([]);
   });
 
   it('rotates the voicings, so a return visit never repeats the last one', () => {
     const s = createChordState();
     const names: string[] = [];
-    for (let visit = 0; visit < 7; visit++) {
+    for (let i = 0; i < 4; i++) {
       names.push(...strums(run(s, pushing(SOUTH), 0.5)).map((e) => (e.type === 'strum' ? e.voicing.name : '')));
-      run(s, RESTING, 2);
+      run(s, RESTING, 10);
     }
-    expect(names.slice(0, 4)).toEqual(['F major 7', 'F add 9', 'F', 'F major 7']);
-    for (let i = 1; i < names.length; i++) expect(names[i]).not.toBe(names[i - 1]);
+    expect(names).toEqual(['F major 7', 'F add 9', 'F', 'F major 7']);
   });
 
-  it('holds the same chord without a new strum when you set off again within 1.2 seconds', () => {
+  it('holds the ringing chord again, then strums, when you set off while it still rings', () => {
     const s = createChordState();
     run(s, pushing(SOUTH), 0.3);
     run(s, RESTING, 0.3);
     const events = stepChords(s, pushing(SOUTH), DT, SETTINGS);
-    expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
-  });
-
-  it('does not strum over a chord that is still sounding: it holds it and remembers the request', () => {
-    // Before the calm guitarist this strummed at once. See tests/chord-pocket.test.ts for the whole rule.
-    const s = createChordState();
-    run(s, pushing(SOUTH), 0.3);
-    run(s, RESTING, 0.1);
-    const events = stepChords(s, pushing(NORTH), DT, SETTINGS);
-    expect(events).toEqual([{ type: 'hold', zone: 0, voicing: ZONES[0]!.voicings[0] }]);
-    expect(ZONES[s.wanted]!.chord).toBe('E minor');
+    expect(events.map((e) => e.type)).toEqual(['hold', 'strum']);
   });
 });
 
@@ -227,84 +209,30 @@ describe('letting go', () => {
   });
 });
 
-describe('changing chord in flight', () => {
-  it('waits for the chord to ring five seconds, even when the new zone has been held long enough', () => {
+describe('turning in flight', () => {
+  it('walks the hand round the chain of thirds when you circle, and comes home to F, without strumming', () => {
     const s = createChordState();
-    run(s, pushing(SOUTH), 1);
-    expect(run(s, pushing(NORTH), 3.9)).toEqual([]);
-    const events = run(s, pushing(NORTH), 0.2);
-    expect(strums(events)).toHaveLength(1);
-    expect(ZONES[s.zone]!.chord).toBe('E minor');
-    expect(s.chordAt).toBeGreaterThanOrEqual(5);
-    expect(s.chordAt).toBeLessThan(5.02);
-  });
-
-  it('waits for the new zone to be held 2.5 seconds, even when the chord has rung long enough', () => {
-    const s = createChordState();
-    run(s, pushing(SOUTH), 10);
-    expect(run(s, pushing(NORTH), 2.4)).toEqual([]);
-    expect(strums(run(s, pushing(NORTH), 0.2))).toHaveLength(1);
-  });
-
-  it('starts the wait again if the heading moves to yet another zone', () => {
-    const s = createChordState();
-    run(s, pushing(SOUTH), 10);
-    run(s, pushing(NORTH), 2);
-    expect(run(s, pushing(WEST), 2.4)).toEqual([]);
-    run(s, pushing(WEST), 0.2);
-    expect(ZONES[s.zone]!.chord).toBe('C');
-  });
-
-  it('forgets a zone you only brushed', () => {
-    const s = createChordState();
-    run(s, pushing(SOUTH), 10);
-    run(s, pushing(NORTH), 2);
-    run(s, pushing(SOUTH), 0.1);
-    expect(run(s, pushing(NORTH), 2.4)).toEqual([]);
-  });
-
-  it('has a sticky border: 5 degrees past it changes nothing, 10 degrees does', () => {
-    const border = zoneCentre(0) + ZONE_WIDTH / 2;
-    const near = createChordState();
-    run(near, pushing(SOUTH), 10);
-    expect(run(near, pushing(border + 5 * DEG), 10)).toEqual([]);
-
-    const past = createChordState();
-    run(past, pushing(SOUTH), 10);
-    expect(strums(run(past, pushing(border + 10 * DEG), 3))).toHaveLength(1);
-    expect(ZONES[past.zone]!.chord).toBe('A minor');
-  });
-
-  it('does not trust the direction of travel while moving slowly', () => {
-    const s = createChordState();
-    run(s, pushing(SOUTH), 10);
-    const crawlingNorth: ChordInput = { steering: true, thrustX: 0, thrustZ: 1, velX: 0, velZ: -1 };
-    expect(run(s, crawlingNorth, 10)).toEqual([]);
-  });
-
-  it('never changes when the dwell is set to never', () => {
-    const s = createChordState();
-    const never: ChordSettings = { ...SETTINGS, dwell: NEVER_DWELL };
-    run(s, pushing(SOUTH), 10, never);
-    expect(run(s, pushing(NORTH), 60, never)).toEqual([]);
-  });
-
-  it('walks the chain of thirds when you circle and comes home to F, never faster than the ring time', () => {
-    const s = createChordState();
-    const heard: string[] = [];
-    const times: number[] = [];
+    const placed: string[] = [];
+    const struck: string[] = [];
     const turn = TAU / 60; // one full circle a minute
     const steps = Math.round(60 / DT);
     for (let i = 0; i < steps; i++) {
       for (const e of stepChords(s, pushing(i * DT * turn), DT, SETTINGS)) {
-        if (e.type === 'strum') {
-          heard.push(ZONES[e.zone]!.chord);
-          times.push(s.time);
-        }
+        if (e.type === 'place') placed.push(ZONES[e.zone]!.chord);
+        if (e.type === 'strum') struck.push(ZONES[e.zone]!.chord);
       }
     }
-    expect(heard).toEqual(['F', 'A minor', 'C', 'E minor', 'G', 'D minor', 'F']);
-    for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(SETTINGS.minRing);
+    expect(struck).toEqual(['F']);
+    expect(placed).toEqual(['A minor', 'C', 'E minor', 'G', 'D minor', 'F']);
+  });
+
+  it('does not trust the direction of travel while moving slowly: the push decides', () => {
+    const s = createChordState();
+    run(s, pushing(SOUTH), 10);
+    // pushing west, still creeping mostly south
+    const crawling: ChordInput = { steering: true, thrustX: 1, thrustZ: 0, velX: 0.3, velZ: 1 };
+    const events = run(s, crawling, 1);
+    expect(events.map((e) => (e.type === 'place' ? ZONES[e.zone]!.chord : e.type))).toEqual(['C']);
   });
 });
 
