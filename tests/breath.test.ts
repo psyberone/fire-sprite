@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BREATH_IN, TEMPO_FLOOR, breathLevel, breathPeriod, createBreathState, stepBreath } from '../src/core/index.ts';
+import { BREATH_IN, TEMPO_FLOOR, beatIndex, breathLevel, breathPeriod, createBreathState, stepBreath } from '../src/core/index.ts';
 
 const DT = 1 / 120;
 
@@ -67,5 +67,26 @@ describe('the breath', () => {
     expect(stepBreath(s, 100, 60, 12)).toBe(true);
     expect(s.phase).toBeGreaterThanOrEqual(0);
     expect(s.phase).toBeLessThan(1);
+  });
+});
+
+describe('beatIndex', () => {
+  it('counts beats through the breath', () => {
+    expect(beatIndex(0, 12)).toBe(0);
+    expect(beatIndex(0.5 / 12, 12)).toBe(0);
+    expect(beatIndex(1 / 12, 12)).toBe(1);
+    expect(beatIndex(11.9 / 12, 12)).toBe(11);
+  });
+  it('wraps at the end of the breath', () => {
+    expect(beatIndex(1, 12)).toBe(0);
+  });
+  it('gives 0 for a breath with no beats, or a phase that is not a number', () => {
+    expect(beatIndex(0.5, 0)).toBe(0);
+    expect(beatIndex(NaN, 12)).toBe(0);
+  });
+  it('puts a 1 on every third beat of a twelve-beat breath, four bars in all', () => {
+    const ones = [];
+    for (let beat = 0; beat < 12; beat++) if (beatIndex((beat + 0.5) / 12, 12) % 3 === 0) ones.push(beat);
+    expect(ones).toEqual([0, 3, 6, 9]);
   });
 });

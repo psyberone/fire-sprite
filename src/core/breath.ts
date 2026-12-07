@@ -25,6 +25,13 @@ export function breathPeriod(tempo: number, beatsPerBreath: number): number {
   return (beatsPerBreath * 60) / tempo;
 }
 
+/** Which beat of the breath a phase falls in, counting from 0. A change in this number is a beat landing. */
+export function beatIndex(phase: number, beatsPerBreath: number): number {
+  const beats = Math.floor(beatsPerBreath);
+  if (!(beats > 0) || !Number.isFinite(phase)) return 0;
+  return ((Math.floor(phase * beats + 1e-9) % beats) + beats) % beats;
+}
+
 /** How full the breath is at a point in the cycle: a smooth rise to the peak, then a longer smooth fall. */
 export function breathLevel(phase: number): number {
   const x = phase < BREATH_IN ? phase / BREATH_IN : 1 - (phase - BREATH_IN) / (1 - BREATH_IN);

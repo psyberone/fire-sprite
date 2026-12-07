@@ -78,7 +78,8 @@ recordings against the chord wheel. They are not published in it.
 
 Exposed in the tuning panel today: sparks, reach, linger, fall, glow, wisps, scrub, idle jitter, camera
 distance, sky brightness, the sprite's three heights, tempo, beats per breath, the sound's levels, and three
-of the chord timings (minimum ring, dwell, sticky border). Not exposed yet: the movement feel (speed,
+of the chord settings (how long a strum rings, the sticky border, the beats in a bar, the level of the
+muted note). Not exposed yet: the movement feel (speed,
 thrust, drag, the Catch spring), the rest of the chord wheel (the re-strum gap, the flight speed threshold,
 the wheel's rotation), colours and spark temperatures.
 
@@ -130,7 +131,8 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "dwell": 2.5, "sticky": 8, "bed": 0.6, "pad": 0.6
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "again": 4, "ghost": 0.06, "muffle": 350,
+  "bed": 0.6, "pad": 0.6
 }
 ```
 
@@ -160,8 +162,9 @@ and they stay that way. The real guitar described below belongs to the game.
 
 - Tuning: **FACGCE**. The open strings stack in thirds (F A C E G), so almost any combination is consonant.
 - At rest: the open strings, F major 9, strummed at the start of every breath in.
-- Setting off: the direction you push picks a zone and strums its chord. A sustain layer holds it until you
-  let go. Then the pluck rings out and the open strings return.
+- Moving: the direction you travel picks a zone, and so a chord. A strummed chord is held by a sustain layer
+  until you let go. Then the pluck rings out and the open strings return. When the strum comes is the
+  guitarist's business: see "The guitarist counts in three" below.
 - Six heading zones, arranged so neighbours share two notes (the chain of thirds inside the tuning):
 
   | Heading | Chord |
@@ -176,11 +179,44 @@ and they stay that way. The real guitar described below belongs to the game.
 - Zone borders are rotated 7.5 degrees so no keyboard direction sits exactly on one. The rough join
   (G to D minor) is at east.
 - Each zone has three voicings that rotate, so a return visit never repeats exactly.
-- In flight the chord changes only after it has rung for 5 seconds and the new zone has been held for
-  2.5 seconds, with an 8 degree sticky border.
-- The chord logic ignores the backwards swing at the end of a Catch stop.
-- All chord timing (the 5 second ring, the 2.5 second dwell, the 1.2 second re-strum gap) is measured on
-  the simulation's clock, not the sound card's.
+- The chord logic ignores the backwards swing at the end of a Catch stop, and the leftover drift when you
+  reverse: until the sprite is really going the way it is pushed, the push is what counts.
+- **The guitarist counts in three, and only changes anything on a 1.** Decided 6 December. The breath is
+  twelve beats, so it is four bars of 3/4: a slow waltz at 60 beats per minute. What the player does is a
+  request, and the guitarist answers on the next 1. They are calm. They are not in a hurry.
+  - **The hand moves.** On a 1, if the sprite is travelling in a different zone from the shape the hand is
+    on, the hand moves to the new shape. While the old chord is still ringing, that is all: you hear a quiet,
+    muted eighth note of the new chord behind the old one, and the old one rings on.
+  - **The guitarist strums.** On a 1, if a strum has been asked for and the hand is already on the right
+    shape, they strum it. So after a change of direction the earliest sequence is: hand moves on one 1,
+    strum on the next.
+  - **With nothing ringing there is nothing to protect**, so the hand moves and strums on the same 1.
+  - **Who asks for a strum.** The first movement from rest, with any key. After that, W or S in Lead and
+    Steer, where A and D mostly turn you. In Sidestep all four keys ask. A press is remembered until it is
+    played.
+  - **Holding a strum key keeps the guitarist playing, unhurried.** While W or S is down (any of the four
+    in Sidestep), the chord is strummed again every four bars, walking through that zone's voicings. That is
+    once a breath: let the chord decay, breathe, strum. Holding forward is playing the chords of the zone
+    you are in. The number of bars is a setting. A new chord after the hand moves does not wait those bars,
+    and neither does a fresh press. Let the key go and the strumming stops, even if you are still
+    travelling.
+  - The muted note as the hand moves is very quiet and muffled: the brightness is filtered off and it
+    fades in so the pick is not heard. Its level and how muffled it is are settings. It goes to the room
+    but not through the delay, so it is heard once. With the echo on it, it read as several notes.
+  - A chord counts as still ringing while it is held, for 5 seconds after a strum, and for 2 seconds after
+    it is let go.
+  - Strumming the same shape again takes that zone's next voicing.
+  - The border between zones is sticky by 8 degrees.
+  - The line at the top of the page follows the guitarist: what is sounding, where the hand is, and whether
+    a strum is coming.
+  - The number of beats in a bar is a setting. At 1, everything lands on any beat.
+  - How we got here, all on 6 December. Found by playing: W, S, W, S strummed each chord over the last, and
+    opposite directions are the two chords on the wheel with no notes in common. Tried and dropped: sliding
+    the sounding notes to the new chord (the guitarist reacting to the player); then timers, a 5 second
+    ring and a 2.5 second dwell before any change (it worked, but the timing did not fit any bar). Writing
+    one held chord out as sheet music showed that six beats is two bars of 3/4. The earlier versions are in
+    the history of pull request 4.
+- All chord timing is measured on the simulation's clock, not the sound card's.
 - The feeling to aim for: **you are on the porch, listening to someone play in the living room.**
 - A little delay (one dotted-eighth echo at the tempo) and a little fuzz on the open chord. In the toy both
   are synthesized and adjustable. For the game they are added after recording, not baked into the takes.
@@ -214,6 +250,22 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
   been tuned by feel.
 - **Do the toy and the game share code?** The recordings, the name and the trip are settled (see "The toy
   and the game"). Whether the game builds on the toy's tested core or starts fresh is not.
+- **Which chords belong opposite each other?** Opposite zones share no notes. With the calm guitarist that
+  no longer clashes, but the pairs were never chosen by ear. At the guitar: hold one shape, let it ring,
+  move to the other, and strum. Which pairs are worth having across the wheel?
+- **Is a bar too long to wait?** At 60 beats per minute the first strum can be up to three seconds after
+  setting off, and a change of chord takes a bar more. The "beats in a bar" slider is there to find out by
+  feel.
+- **Can a strum be starved?** While the sprite keeps turning, each 1 finds it in a new zone, so the hand
+  moves again and the strum is put off. In Lead, holding S makes the sprite arc, and in one test the strum
+  came 12 seconds after the key. It may be right (you get the strum when you settle on a direction) or it
+  may feel broken. Not yet judged by ear.
+- **Should the sustain layer let go between held strums?** The request was to let the chord decay fully
+  before the next strum. The pluck does decay, but the sustain layer holds the chord for as long as the
+  sprite is moving, so there is no real quiet. Setting "Sustain layer" to 0 shows what full decay sounds
+  like. If that is the sound, the layer should fade with the strum instead of holding.
+- **Should a remembered strum ever be forgotten?** A press is kept until it is played, even if the player
+  has stopped. That can put a strum several seconds after the sprite came to rest.
 - **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
   (noise removal, "enhance", automatic mastering). Which of those are acceptable under the first rule has
   not been discussed. Raised by Claude, not yet answered.
@@ -239,6 +291,9 @@ Sound for it:
 
 - Real instruments through real amps in a real room, room noise included. Processing afterwards is done on
   the computer with industry-standard tools.
+- The session needs a script, not a list of chords. The waltz rule means recording placings (the muted
+  note as the hand lands), strums over a ringing chord, re-strums and ring-outs, in time. To be written
+  later.
 - The guitar test session (`docs/recording-session.md`) is early work on the game. It depends on when the
   player is free and on having the right instruments, and it has no deadline.
 - One uninterrupted night of ambience, recorded outside Moab. Two microphones on one sandbagged stand: one
@@ -290,6 +345,8 @@ real title is open. Everything below is about the game.
 - A browser opened from disk cannot give an image to WebGL. Serve the folder.
 - The page caps its frame time, so a slow machine runs the simulation slow. One test failed for that
   reason alone.
+- Arranging the wheel so neighbours share two notes means opposite zones share none. A reversal is the
+  harshest change the wheel can make, and it is also the easiest one to do by accident.
 - Picking the chord from current velocity at the moment of setting off is wrong, because the sprite may
   still be swinging from the last stop. Use the direction being pushed.
 - Software guitars cap retuning at two semitones down per string in at least one product, and FACGCE raises
