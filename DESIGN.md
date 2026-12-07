@@ -131,7 +131,7 @@ the wheel's rotation), colours and spark temperatures.
   "sparks": 1.05, "reach": 1.8, "linger": 1, "fall": -0.6, "glow": 0.8,
   "wisps": 1, "scrub": 0.5, "jitter": 0.7, "distance": 4.5, "sky": 1.35,
   "low": 1, "float": 3, "high": 5,
-  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "ghost": 0.06,
+  "tempo": 60, "breath": 12, "vol": 0.4, "ring": 5, "sticky": 8, "bar": 3, "again": 4, "ghost": 0.06,
   "bed": 0.6, "pad": 0.6
 }
 ```
@@ -194,10 +194,12 @@ and they stay that way. The real guitar described below belongs to the game.
   - **Who asks for a strum.** The first movement from rest, with any key. After that, W or S in Lead and
     Steer, where A and D mostly turn you. In Sidestep all four keys ask. A press is remembered until it is
     played.
-  - **Holding a strum key keeps the guitarist strumming.** While W or S is down (any of the four in
-    Sidestep), the chord is strummed again on every 1, walking through that zone's voicings. Holding forward
-    is playing the chords of the zone you are in. Let the key go and the strumming stops, even if you are
-    still travelling.
+  - **Holding a strum key keeps the guitarist playing, unhurried.** While W or S is down (any of the four
+    in Sidestep), the chord is strummed again every four bars, walking through that zone's voicings. That is
+    once a breath: let the chord decay, breathe, strum. Holding forward is playing the chords of the zone
+    you are in. The number of bars is a setting. A new chord after the hand moves does not wait those bars,
+    and neither does a fresh press. Let the key go and the strumming stops, even if you are still
+    travelling.
   - The muted note as the hand moves is very quiet, and its level is a setting.
   - A chord counts as still ringing while it is held, for 5 seconds after a strum, and for 2 seconds after
     it is let go.
@@ -256,6 +258,10 @@ arrives and the stars come out. One ember pops up. That is the sprite. The campf
   moves again and the strum is put off. In Lead, holding S makes the sprite arc, and in one test the strum
   came 12 seconds after the key. It may be right (you get the strum when you settle on a direction) or it
   may feel broken. Not yet judged by ear.
+- **Should the sustain layer let go between held strums?** The request was to let the chord decay fully
+  before the next strum. The pluck does decay, but the sustain layer holds the chord for as long as the
+  sprite is moving, so there is no real quiet. Setting "Sustain layer" to 0 shows what full decay sounds
+  like. If that is the sound, the layer should fade with the strum instead of holding.
 - **Should a remembered strum ever be forgotten?** A press is kept until it is played, even if the player
   has stopped. That can put a strum several seconds after the sprite came to rest.
 - **Where does processing stop?** Many current audio tools include features that generate or rebuild sound
