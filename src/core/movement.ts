@@ -44,6 +44,13 @@ export interface MoveConfig {
   leadReverseFactor: number;
   /** How fast the camera's focus point follows the sprite, per second. */
   focusRate: number;
+  /**
+   * The fastest the sprite may go, as a multiple of maxSpeed. It sits a little above anything ordinary play
+   * reaches, so it changes nothing there. It exists because setting off again during the lunge of a stop
+   * keeps the lunge's speed, and fast tapping compounds that without end. Zero, negative or not a number
+   * means no limit.
+   */
+  speedCap: number;
 }
 
 /** The values chosen by hand in the sketches. Tests pin the behaviour they produce. */
@@ -64,6 +71,7 @@ export const MOVE: Readonly<MoveConfig> = {
   leadReverseAngle: 2.3,
   leadReverseFactor: 0.12,
   focusRate: 5,
+  speedCap: 1.6,
 };
 
 export interface MoveState {
@@ -177,6 +185,12 @@ export function stepMovement(
         s.vel.z += (fz * sp * sgn - s.vel.z) * g;
       }
     }
+  }
+  sp = Math.hypot(s.vel.x, s.vel.z);
+  const limit = cfg.speedCap * cfg.maxSpeed;
+  if (limit > 0 && sp > limit) {
+    s.vel.x *= limit / sp;
+    s.vel.z *= limit / sp;
   }
   s.pos.x += s.vel.x * dt;
   s.pos.z += s.vel.z * dt;
