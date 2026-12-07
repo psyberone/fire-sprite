@@ -431,7 +431,7 @@ function placeHand(voicing, now) {           // the hand lands on the new shape:
   const eighth = 30 / S.tempo, g = ac.createGain(), lp = ac.createBiquadFilter();
   lp.type = 'lowpass'; lp.frequency.value = 700;
   g.gain.setValueAtTime(1, now); g.gain.setTargetAtTime(0, now + eighth * 0.5, eighth * 0.12);
-  g.connect(lp); lp.connect(moveGain);
+  g.connect(lp); lp.connect(dryG); lp.connect(verb);   // straight to the room, not through the delay: it is heard once
   if (S.ghost > 0) strum(voicing.notes, now + 0.01, 0.012, S.ghost, g);
   setTimeout(() => { try { g.disconnect(); lp.disconnect(); } catch (e) {} }, 3000);
 }
