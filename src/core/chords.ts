@@ -178,6 +178,8 @@ export interface ChordInput {
   beat?: boolean;
   /** True on the step where a strum key went down. Which keys those are is the caller's business. */
   strumKey?: boolean;
+  /** True while a strum key is down. Held, it strums again on every 1. */
+  strumHeld?: boolean;
 }
 
 export function createChordState(): ChordState {
@@ -246,6 +248,7 @@ function strum(s: ChordState, settings: ChordSettings): ChordEvent {
  * - otherwise, if a strum has been asked for, the guitarist strums the shape under the hand.
  *
  * A strum is asked for by the first movement from rest and by a strum key. It is remembered until played.
+ * While a strum key is held down, a strum is due on every 1.
  */
 export function stepChords(s: ChordState, input: ChordInput, dt: number, settings: ChordSettings): ChordEvent[] {
   const events: ChordEvent[] = [];
@@ -282,12 +285,14 @@ export function stepChords(s: ChordState, input: ChordInput, dt: number, setting
   }
 
   if (input.beat !== false && s.target >= 0) {
+    // A strum is due if one was asked for, or if a strum key is being held down while travelling.
+    const due = s.wantStrum || (input.steering && input.strumHeld === true);
     if (s.target !== s.zone && (s.moving || s.wantStrum)) {
       const wasRinging = ringing(s);
       const shape = place(s, s.target);
       if (wasRinging) events.push({ type: 'place', zone: s.zone, voicing: shape });
-      else if (s.wantStrum) events.push(strum(s, settings));
-    } else if (s.wantStrum && s.zone >= 0) {
+      else if (due) events.push(strum(s, settings));
+    } else if (due && s.zone >= 0) {
       events.push(strum(s, settings));
     }
   }
