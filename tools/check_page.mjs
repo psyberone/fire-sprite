@@ -45,7 +45,8 @@ function listening(server, port) {
     let said = '';
     const timer = setTimeout(() => fail('the preview server never said it was listening'), 20000);
     server.stdout.on('data', (chunk) => {
-      said += chunk;
+      // Colours split the address (CI turns them on), so they are taken out before it is looked for.
+      said += String(chunk).replace(/\x1b\[[0-9;]*m/g, '');
       if (said.includes(`:${port}/`)) {
         clearTimeout(timer);
         server.stdout.resume();
@@ -93,6 +94,7 @@ const port = await freePort();
 const base = `http://127.0.0.1:${port}/`;
 const server = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
   cwd: root,
+  env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'FORCE_COLOR')), NO_COLOR: '1' },
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const stop = () => {
