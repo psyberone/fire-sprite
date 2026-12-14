@@ -9,3 +9,5 @@ export function angleDiff(a: number, b: number): number {
 export function wrapAngle(a: number): number {
   return ((a % TAU) + TAU) % TAU;
 }
+
+export const broken: number = "not a number";
