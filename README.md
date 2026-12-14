@@ -27,6 +27,13 @@ Open the address it prints and click once to give the page the keyboard and star
 | `npm run build` | Type-checks, then writes a static site to `dist/` that any web server can host |
 | `npm run typecheck` | Type-checks without building |
 
+`make check` verifies the repository, as CI does: it type-checks, runs the tests, builds the page, serves
+it, and fetches the page, its script and the sky images. `make setup` installs the exact packages first, and
+`make help` lists the rest.
+
+The toy is not open source: all rights are reserved (`LICENSE.md`). The sky images and the fonts keep their
+own terms, given in `CREDITS.md`.
+
 The page must come from a web server. Browsers will not let a page opened straight from disk hand an image
 to the graphics card, so the sky would be missing.
 
